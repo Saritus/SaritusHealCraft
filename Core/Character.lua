@@ -1,0 +1,180 @@
+local _, S=...
+local function safe(f,...) return S.Safe(f,...) end
+local function num(f,...) return S.Num(f,...) end
+local function warn(c,s) c.warnings[#c.warnings+1]=s end
+local function stat(index) local _,v=safe(UnitStat,'player',index); return S.Number(v) and v or nil end
+local function known(id)
+  local b=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+  local f=C_SpellBook and C_SpellBook.IsSpellKnown
+  local v=safe(f,id,b); if type(v)=='boolean' then return v end
+  v=safe(IsSpellKnown,id); if type(v)=='boolean' then return v end
+  local slot=safe(C_SpellBook and C_SpellBook.FindSpellBookSlotForSpell,id,true,true,false,false)
+  if slot then return true end
+  return nil
+end
+local traitIDs={aegis=130569,binding=130585,litany=130584,penance=130563,mending=130580,hope=130564,soul=130568,improved=408,nova=442}
+local function scanTalents(c)
+  local P=c.classData; local result,seen,details={},{},{}
+  local byID,byName={},{}
+  for _,t in ipairs(P.talents) do
+    result[t[1]]=0; byName[t[2]:lower()]=t; if t[5] then byName[t[5]:lower()]=t end
+    for _,id in ipairs(t[4]) do byID[id]=t; local name=S.SpellName(id); if name then byName[name:lower()]=t end end
+    if traitIDs[t[1]] then byID[traitIDs[t[1]]]=t end
+  end
+  local g=num(C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup)
+  local config=g and num(C_SpecializationInfo and C_SpecializationInfo.GetCombatConfigIDForSpecGroup,g)
+  config=config or num(C_ClassTalents and C_ClassTalents.GetActiveConfigID)
+  local info=config and safe(C_Traits and C_Traits.GetConfigInfo,config)
+  if type(info)=='table' and type(info.treeIDs)=='table' then
+    for _,tree in ipairs(info.treeIDs) do
+      local nodes=safe(C_Traits.GetTreeNodes,tree)
+      for _,nid in ipairs(nodes or {}) do
+        local n=safe(C_Traits.GetNodeInfo,config,nid)
+        if type(n)=='table' then
+          local entry=n.activeEntry and n.activeEntry.entryID or n.entryIDs and n.entryIDs[1]
+          local e=entry and safe(C_Traits.GetEntryInfo,config,entry)
+          local d=e and e.definitionID and safe(C_Traits.GetDefinitionInfo,e.definitionID)
+          local id=d and d.spellID
+          local name=d and (d.overrideName or (id and S.SpellName(id)))
+          local r=n.activeRank or (n.activeEntry and n.activeEntry.rank) or n.currentRank or n.ranksPurchased or 0
+          local match=(name and byName[name:lower()]) or byID[id] or byID[nid] or byID[entry]
+          if match then result[match[1]]=math.max(result[match[1]],S.Clamp(tonumber(r) or 0,0,match[3])); seen[match[1]]=true end
+          if r>0 then details[#details+1]=string.format('%s rank %s (node %s, spell %s)%s',name or '?',r,nid,tostring(id),match and ' -> '..match[1] or '') end
+        end
+      end
+    end
+  end
+  -- A legacy talent API may be provided by a loaded compatibility UI; never require it.
+  if not next(seen) and type(GetNumTalentTabs)=='function' and type(GetTalentInfo)=='function' then
+    for tree=1,(num(GetNumTalentTabs) or 0) do for idx=1,(num(GetNumTalents,tree) or 0) do
+      local name,_,_,_,r=safe(GetTalentInfo,tree,idx)
+      local match=type(name)=='string' and byName[name:lower()]
+      if match then result[match[1]]=S.Clamp(tonumber(r) or 0,0,match[3]); seen[match[1]]=true end
+    end end
+  end
+  for _,s in ipairs(P.spells) do if s.talent and c.known[s.id] then result[s.talent]=1; seen[s.talent]=true end end
+  local missing={}
+  for _,t in ipairs(P.talents) do if not seen[t[1]] then missing[#missing+1]=t[2] end end
+  if #missing>0 and c.level>=10 then warn(c,'Some talents were not recognized: '..table.concat(missing,', ')..'. Check the Character tab and override if necessary.') end
+  c.talentSeen=seen; c.traitDetails=details; c.configID=config; c.talents=result
+end
+local function scanEquipment(c)
+  c.sets={}; c.equipment={}; local fingerprint={}
+  local bySet,byItem={},{}
+  for _,s in ipairs(c.classData.sets) do c.sets[s.key]=0; for _,id in ipairs(s.ids) do bySet[id]=s.key end; for _,id in ipairs(s.items) do byItem[id]=s.key end end
+  for slot=1,19 do
+    local id=num(GetInventoryItemID,'player',slot)
+    local link=safe(GetInventoryItemLink,'player',slot)
+    if id then
+      local name,_,_,_,_,_,_,_,_,_,_,_,_,_,_,setID=safe(C_Item and C_Item.GetItemInfo,link or id)
+      local key=bySet[setID] or byItem[id]
+      if key then c.sets[key]=c.sets[key]+1 end
+      c.equipment[#c.equipment+1]={slot=slot,id=id,link=link,name=name,set=setID}
+      if not name and C_Item and C_Item.RequestLoadItemDataByID then safe(C_Item.RequestLoadItemDataByID,id) end
+    end
+    fingerprint[#fingerprint+1]=link or tostring(id or 0)
+  end
+  for _,t in ipairs(c.classData.talents) do fingerprint[#fingerprint+1]=t[1]..'='..c.talents[t[1]] end
+  c.fingerprint=table.concat(fingerprint,'|')..':'..c.level..':'..tostring(c.configID)
+end
+-- Helpful auras can include harmless effects, so no attempt is made to subtract unknown aura stats.
+local function scanAuras(c)
+  c.auras={}; c.infusion=false; c.liveFreeCast=false
+  local a=C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+  if type(a)~='function' then c.auraUnavailable=true; warn(c,'Aura API unavailable; capture an unbuffed baseline manually.'); return end
+  for i=1,80 do
+    local v=safe(a,'player',i,'HELPFUL'); if not v then break end
+    if type(v)=='table' then
+      local id=v.spellId or v.spellID
+      local name=v.name or ('Aura '..tostring(id))
+      c.auras[#c.auras+1]={id=id,name=name,duration=v.duration or 0}
+      if id==10060 then c.infusion=true end
+      if id==14751 or name=='Inner Focus' then c.liveFreeCast=true end
+    end
+  end
+end
+function S.Scan()
+  if S.Combat() then return nil,'In combat' end
+  local _,class=safe(UnitClass,'player'); local _,race=safe(UnitRace,'player')
+  local data=S.classes[class]
+  if not data then return nil,'SHC 1.0 supports Priests only.' end
+  local c={class=class,classData=data,race=race,level=num(UnitLevel,'player') or 60,warnings={},known={},api={}}
+  local _,build,_,toc=safe(GetBuildInfo); c.build=build; c.toc=toc; if toc and toc~=S.interface then warn(c,'Client interface differs from v1.0 data target (16001). Verify spell mechanics before relying on rankings.') end
+  c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,2); c.haste=num(UnitSpellHaste,'player') or num(GetHaste)
+  c.spirit=stat(5); c.intellect=stat(4); c.mana=num(UnitPowerMax,'player',0)
+  c.baseMana=num(UnitBaseMana,'player')
+  local regen,casting=safe(GetManaRegen); c.regen=S.Number(regen) and regen*5 or nil; c.castingRegen=S.Number(casting) and casting*5 or nil
+  for _,k in ipairs({'power','crit','haste','spirit','intellect','mana'}) do if not S.Number(c[k]) then warn(c,'Missing live '..k..'; using 0 until overridden.'); c[k]=0 end end
+  for _,s in ipairs(data.spells) do c.known[s.id]=known(s.id) end
+  scanTalents(c); scanEquipment(c); scanAuras(c)
+  for _,s in ipairs(data.spells) do
+    if c.known[s.id] then
+      local costs=safe(C_Spell and C_Spell.GetSpellPowerCost,s.id)
+      local cost
+      if type(costs)=='table' then for _,v in ipairs(costs) do if v.type==0 and S.Number(v.cost) then cost=v.cost; break end end end
+      local info=safe(C_Spell and C_Spell.GetSpellInfo,s.id)
+      local cast=info and S.Number(info.castTime) and info.castTime/1000 or nil
+      c.api[s.id]={cost=cost,cast=cast}
+    end
+  end
+  if #c.auras==0 and not c.auraUnavailable then S.baseline=S.Copy(c); S.baseline.classData=data end
+  S.live=c; return c
+end
+function S.CaptureBaseline()
+  local c=S.Scan(); if not c then return end
+  S.baseline=S.Copy(c); S.baseline.classData=c.classData
+  S.baseline.manual=true; S.Msg('Baseline captured. Verify that unwanted buffs were removed first.')
+end
+local function setEffects(data,counts,overrides)
+  local totals={hp=0,spirit=0,mp5=0,proc=0,cooldown=0}
+  for _,s in ipairs(data.sets) do for _,b in ipairs(s.bonuses) do
+    local active=(counts[s.key] or 0)>=b[1]
+    local ov=overrides and overrides[s.key..':'..b[1]]
+    if ov~=nil then active=ov end
+    if active then for k in pairs(totals) do totals[k]=totals[k]+(b[k] or 0) end end
+  end end
+  return totals
+end
+function S.Context()
+  local live=S.live; if not live then return nil end
+  local b=live; local q=S.db; local o=S.overrides
+  local baselineValid=S.baseline and S.baseline.fingerprint==live.fingerprint
+  if not q.includeBuffs and baselineValid then b=S.baseline end
+  local c=S.Copy(b); c.classData=live.classData; c.settings=q; c.conditions=S.conditions or {}; c.rankOverrides=o.ranks; c.talentOverrides=o.talents
+  c.warnings=S.Copy(live.warnings)
+  if not q.includeBuffs then
+    if not baselineValid then warn(c,'Unbuffed baseline unavailable for this gear/talent configuration. Showing live stats; remove buffs then capture baseline.')
+    else c.infusion=false; c.liveFreeCast=false; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
+  end
+  for k,v in pairs(o.talents) do c.talents[k]=v end
+  local old=setEffects(c.classData,b.sets); local new=setEffects(c.classData,b.sets,o.sets)
+  c.spirit=b.spirit+new.spirit-old.spirit
+  for k,v in pairs(o.stats) do if k~='power' and k~='crit' and k~='mana' then c[k]=v end end
+  -- Work from reported effective stats. Only apply the CHANGE in derived bonuses.
+  c.power=b.power+new.hp-old.hp + (c.spirit*(c.talents.guidance or 0)-b.spirit*(b.talents.guidance or 0))*.05
+  local oldMental=1+.02*(b.talents.mentalStrength or 0); local newMental=1+.02*(c.talents.mentalStrength or 0)
+  if o.stats.intellect==nil then c.intellect=b.intellect/oldMental*newMental end
+  c.crit=b.crit+((c.talents.holycrit or 0)-(b.talents.holycrit or 0))+(c.intellect-b.intellect)/59.2
+  c.mana=math.max(0,b.mana+(c.intellect-b.intellect)*15)
+  for _,k in ipairs({'power','crit','mana'}) do if o.stats[k]~=nil then c[k]=o.stats[k] end end
+  c.power=math.max(0,c.power); c.crit=S.Clamp(c.crit,0,100)
+  c.manaProc=new.proc; c.cooldownReduction=new.cooldown; c.setEffects=new
+  c.regen=(b.regen or 0)+(new.mp5-old.mp5); c.castingRegen=(b.castingRegen or 0)+(new.mp5-old.mp5)
+  c.useAPI=q.includeBuffs and not next(o.stats) and not next(o.talents) and not next(o.sets)
+  c.baselineValid=baselineValid and true or false
+  return c
+end
+function S.DiagnosticText(c)
+  if not c then return 'No character snapshot.' end
+  local lines={'SaritusHealCraft v'..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
+  for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
+  lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
+  lines[#lines+1]='Downranking: grace '..c.settings.rankGrace..', decay '..c.settings.rankDecay..', floor '..c.settings.rankFloor
+  for _,w in ipairs(c.warnings) do lines[#lines+1]='WARNING: '..w end
+  lines[#lines+1]='Talents:'; for _,t in ipairs(c.classData.talents) do lines[#lines+1]=t[2]..': '..c.talents[t[1]]..'/'..t[3] end
+  lines[#lines+1]='Traits read from client:'; for _,v in ipairs(c.traitDetails) do lines[#lines+1]=v end
+  lines[#lines+1]='Equipment:'; for _,v in ipairs(c.equipment) do lines[#lines+1]=v.slot..' : '..v.id..' '..(v.name or '?')..' set '..tostring(v.set) end
+  lines[#lines+1]='Helpful auras:'; for _,v in ipairs(c.auras) do lines[#lines+1]=tostring(v.id)..' '..v.name end
+  lines[#lines+1]='Spell rank IDs / known / API cost / cast:'; for _,s in ipairs(c.classData.spells) do local a=c.api[s.id] or {}; lines[#lines+1]=s.name..' R'..s.rank..' '..s.id..' '..tostring(c.known[s.id])..' '..tostring(a.cost)..' '..tostring(a.cast) end
+  return table.concat(lines,'\n')
+end

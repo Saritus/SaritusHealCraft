@@ -1,0 +1,39 @@
+local _, S = ...
+S.version = '1.0'
+S.interface = 16001
+S.dataBuild = '1.60.1.71139 (mixed extracted and community data)'
+S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, rankGrace = 17, rankFloor = .1, rankDecay = .05, rankPenalty = true, lowPenalty = false, expectedProcs = false, conditional = false }
+function S.Copy(t)
+  if type(t) ~= 'table' then return t end
+  local r = {}; for k,v in pairs(t) do r[k] = S.Copy(v) end; return r
+end
+function S.Clamp(v,a,b) return math.max(a, math.min(b,v)) end
+function S.Round(v) return math.floor(v+.5) end
+function S.Number(v) return not (issecretvalue and issecretvalue(v)) and type(v)=='number' and v==v and math.abs(v)<math.huge end
+function S.Safe(f,...)
+  if type(f)~='function' then return nil end
+  local ok,a,b,c,d,e,fv,g,h,i,j,k,l,m,n,o,p,q=pcall(f,...)
+  if not ok then return nil end
+  if issecretvalue and issecretvalue(a) then return nil end
+  return a,b,c,d,e,fv,g,h,i,j,k,l,m,n,o,p,q
+end
+function S.Num(f,...) local v=S.Safe(f,...); if S.Number(v) then return v end end
+function S.Combat() return InCombatLockdown and InCombatLockdown() end
+function S.Msg(t) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage('|cff76bfa9SHC|r: '..t) end end
+function S.LoadSettings()
+  SaritusHealCraftDB=type(SaritusHealCraftDB)=='table' and SaritusHealCraftDB or {}
+  S.db=SaritusHealCraftDB
+  for k,v in pairs(S.defaults) do if type(S.db[k])~=type(v) then S.db[k]=v end end
+  S.db.scale=S.Clamp(S.db.scale,.7,1.3); S.db.width=S.Clamp(S.db.width,780,1500); S.db.height=S.Clamp(S.db.height,510,1000)
+  S.db.rankGrace=S.Clamp(S.db.rankGrace,0,60); S.db.rankFloor=S.Clamp(S.db.rankFloor,0,1); S.db.rankDecay=S.Clamp(S.db.rankDecay,0,1)
+  S.overrides={stats={},talents={},sets={},ranks={}}
+end
+function S.SpellName(id,fallback)
+  local n=S.Safe(C_Spell and C_Spell.GetSpellName,id)
+  return type(n)=='string' and n or fallback
+end
+function S.Icon(id) return S.Safe(C_Spell and C_Spell.GetSpellTexture,id) or 136043 end
+function S.Fmt(v,dec)
+  if not S.Number(v) then return '—' end
+  return string.format('%.'..(dec or 0)..'f',v)
+end

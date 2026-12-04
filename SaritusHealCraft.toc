@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: SaritusHealCraft
+## Notes: Forever Priest healing and rank theorycrafting. Out of combat only.
+## Author: Saritus
+## Version: 1.0
+## SavedVariables: SaritusHealCraftDB
+## AllowLoadGameType: camelot
+## IconTexture: Interface\Icons\Spell_Holy_GreaterHeal
+## Category: Combat
+Core\Init.lua
+Classes\Priest\Data.lua
+Engine\Calculator.lua
+Engine\Analysis.lua
+Core\Character.lua
+UI\Widgets.lua
+UI\Main.lua
+Core\Events.lua

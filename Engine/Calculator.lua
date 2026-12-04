@@ -1,0 +1,99 @@
+local _, S=...
+local function rank(t,k) return t[k] or 0 end
+local function stepped(n,values) return values[n] or 0 end
+function S.Downrank(level,learn,settings)
+  local d=1
+  if settings.rankPenalty then d=math.max(settings.rankFloor,1-settings.rankDecay*math.max(0,level-learn-settings.rankGrace)) end
+  if settings.lowPenalty then d=d*math.max(0,1-.0375*math.max(0,20-learn)) end
+  return S.Clamp(d,0,1)
+end
+function S.Calculate(s,c,targets,condition)
+  targets=targets or 1; condition=condition or false
+  local t=c.talents; local o=c.rankOverrides and c.rankOverrides[s.id] or {}; local q=c.settings
+  local lvl=math.max(c.level,s.level)
+  local growth=s.growth*S.Clamp((lvl-s.level)/s.growthLevels,0,1)
+  local min,max=o.min or s.min+growth,o.max or s.max+growth
+  local base=(min+max)/2
+  local coefficient=o.coefficient or s.coefficient
+  local penalty=S.Downrank(lvl,s.level,q)
+  local coeff=coefficient*penalty
+  local hp=c.power
+  local raw=base+coeff*hp
+  local isShield=s.kind=='absorb'; local isResource=s.kind=='resource'
+  local mult=1
+  if not isShield and not isResource then mult=mult*(1+stepped(rank(t,'healing'),{.03,.07,.10})) end
+  if s.instant or s.twin then mult=mult*(1+.01*rank(t,'twin')) end
+  if s.key=='renew' then mult=mult*(1+.05*rank(t,'renew')) end
+  if isShield then mult=mult*(1+stepped(rank(t,'shield'),{.07,.14,.20})) end
+  if c.infusion or (condition and c.conditions.infusion and rank(t,'infusion')>0) then mult=mult*1.2 end
+  local crit=(s.noCrit or isResource) and 0 or S.Clamp(c.crit+(condition and c.conditions.hope and s.hope and rank(t,'hope')*2 or 0)+(condition and c.conditions.inner and rank(t,'inner')>0 and s.kind~='hot' and not s.noCrit and 25 or 0),0,100)/100
+  local count=(s.kind=='channel' or s.kind=='bounce') and (o.ticks or s.ticks) or 1
+  if s.multi and s.kind~='bounce' then count=targets end
+  local normal=raw*mult
+  local expected=normal*(1+.5*crit)
+  local healing=expected*count; local absorption=0; local binding=0; local aegis=0
+  if isShield then absorption=healing; healing=0 end
+  if s.key=='contingency' then absorption=s.absorbBase; end
+  if s.key=='flash' and rank(t,'binding')>0 then binding=healing*.5; healing=healing+binding end
+  if s.kind~='hot' and s.kind~='contingency' and not s.noCrit and rank(t,'aegis')>0 then
+    -- One critical nonperiodic event; cap per event. Full consumption is assumed.
+    aegis=math.min(1200,normal*1.5*.05*rank(t,'aegis'))*crit*count; absorption=absorption+aegis
+  end
+  if isResource then healing=0; absorption=0; aegis=0 end
+  local mana=o.mana or s.mana
+  local cost=mana
+  if s.improved then cost=cost*(1-.05*rank(t,'improved')) end
+  if s.instant then cost=cost*(1-stepped(rank(t,'mental'),{.03,.07,.10})) end
+  if isShield and rank(t,'soul')>0 then cost=cost*.85 end
+  local cast=o.cast or s.cast
+  if s.fury then cast=math.max(0,cast-.1*rank(t,'fury')) end
+  cast=cast/(1+c.haste/100)
+  -- Prefer live values only for matching live inputs, no conditional buff or user override.
+  local api=c.api and c.api[s.id]
+  if c.useAPI and api and not next(o) then
+    if api.cost~=nil and (api.cost>0 or mana==0) and not c.liveFreeCast then cost=api.cost end
+    if api.cast and api.cast>0 and s.cast>0 and s.kind~='channel' then cast=api.cast end
+  end
+  cost=math.max(0,S.Round(cost))
+  local refund=0
+  if condition and c.conditions.litany and not isShield and not isResource then refund=mana*.05*rank(t,'litany') end
+  local free=condition and ((c.conditions.inner and rank(t,'inner')>0) or (s.key=='nova' and c.conditions.nova and rank(t,'searing')>0) or (c.conditions.redemption and rank(t,'redemption')>0)) and not isResource
+  if free then cost=0; refund=0 end
+  local proc=(q.expectedProcs and cost>0 and not isResource) and (c.manaProc or 0) or 0
+  local net=math.max(0,cost-refund-proc)
+  local gcd=math.max(1,1.5/(1+c.haste/100)); local occupied=math.max(gcd,cast)
+  local cd=s.cooldown or 0
+  if isShield and rank(t,'soul')>0 then cd=math.max(0,cd-4) end
+  if s.key=='penance' or s.key=='mending' then cd=math.max(0,cd-(c.cooldownReduction or 0)) end
+  local amount=healing+absorption
+  local duration=s.kind=='channel' and cast or s.duration or occupied
+  local eligible=c.known[s.id]
+  if eligible==nil then eligible=s.level<=c.level and (not s.talent or rank(t,s.talent)>0) end
+  if s.talent and rank(t,s.talent)==0 then eligible=false end
+  if s.talent and c.talentOverrides and c.talentOverrides[s.talent] and rank(t,s.talent)>0 then eligible=s.level<=c.level end
+  if s.level>c.level or (s.race and s.race~=c.race) then eligible=false end
+  local manaPool=c.mana
+  local casts=net>0 and math.floor(manaPool/net) or nil
+  local r={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=amount,heal=healing,absorption=absorption,binding=binding,aegis=aegis,base=base,min=(min+hp*coeff)*mult,max=(max+hp*coeff)*mult,normal=normal*count,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*hp,modifier=mult,growth=growth,cost=cost,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=amount/occupied,hpm=net>0 and amount/net or nil,mps=net/occupied,casts=casts,poolHealing=casts and casts*amount or nil,delivery=amount/math.max(.01,duration),cooldownHPS=amount/math.max(occupied,cd),tick=(s.ticks and (s.kind=='hot' and expected/s.ticks or expected)) or nil,perTarget=expected,manaGain=isResource and base+c.spirit or nil,healthCost=isResource and base or nil}
+  r.category=isResource and 'resource' or isShield and 'absorb' or s.kind=='hot' and 'hot' or s.kind=='channel' and 'channel' or s.multi and 'multi' or s.cooldown and s.cooldown>=600 and 'emergency' or 'direct'
+  r.standard=not condition and eligible and not isResource and net>0 and cd<600
+  return r
+end
+function S.Rows(c,view)
+  local rows={}; local data=c.classData.spells
+  local function add(s,n)
+    local r=S.Calculate(s,c,n,false); rows[#rows+1]=r
+    local t=c.talents; local k=c.conditions
+    if c.settings.conditional and ((k.litany and rank(t,'litany')>0 and s.kind~='resource' and s.kind~='absorb') or (k.hope and s.hope and rank(t,'hope')>0) or (k.inner and rank(t,'inner')>0) or (k.infusion and rank(t,'infusion')>0 and not c.infusion) or (k.nova and s.key=='nova' and rank(t,'searing')>0) or (k.redemption and rank(t,'redemption')>0)) then
+      local x=S.Calculate(s,c,n,true); if math.abs(x.amount-r.amount)>.001 or x.net~=r.net then rows[#rows+1]=x end
+    end
+  end
+  for _,s in ipairs(data) do
+    if (not s.legacy or c.known[s.id]) and (not s.race or s.race==c.race) then
+      if s.kind=='bounce' then if view=='multi' then add(s,(c.rankOverrides and c.rankOverrides[s.id] and c.rankOverrides[s.id].ticks) or s.ticks) end
+      elseif s.multi then if view=='multi' then if s.key=='binding' then add(s,2) else for n=1,5 do add(s,n) end end end
+      elseif view=='single' then add(s,1) end
+    end
+  end
+  return rows
+end

@@ -1,0 +1,5 @@
+package-as: SaritusHealCraft
+ignore:
+  - Tests
+  - .gitignore
+  - .pkgmeta

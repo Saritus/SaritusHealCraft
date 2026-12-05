@@ -55,6 +55,22 @@ S.overrides.stats.power=700; ctx=S.Context(); ok(ctx.useAPI); near(S.Calculate(g
 S.overrides.stats.haste=15; ctx=S.Context(); ok(ctx.useAPICost and not ctx.useAPITiming); near(S.Calculate(g,ctx).cast,3/1.15)
 S.overrides.stats={}; S.overrides.talents.improved=3; ctx=S.Context(); ok(not ctx.useAPICost and not ctx.useAPITiming); near(S.Calculate(g,ctx).cost,603); S.overrides.talents={}
 ctx=S.Context(); local tsv=S.ExportSpells(ctx,S.Rows(ctx,'single')); ok(tsv:find('Cost source',1,true) and tsv:find('Greater Heal',1,true) and tsv:find('client',1,true))
+-- v1.2 crit school heuristic and manual modes, from v1.1 diagnostic character.
+local raw={crit=6.0752000808716,talents={holycrit=5},critSchools={[2]=6.0752,[3]=6.0752,[4]=6.0752,[5]=6.0752,[6]=6.0752,[7]=6.0752}}
+local cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=5},'auto'); near(cr,11.0752000808716); near(delta,5); ok(mode=='separate')
+cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=2},'auto'); near(cr,8.0752000808716); near(delta,2)
+raw.crit=11.0752; raw.critSchools[2]=11.0752; cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=5},'auto'); near(cr,11.0752); near(delta,0); ok(mode=='included')
+cr=S.ResolveHolyCrit(raw,{holycrit=2},'included'); near(cr,8.0752)
+cr=S.ResolveHolyCrit(raw,{holycrit=2},'separate'); near(cr,13.0752)
+raw.crit=6.0752; raw.critSchools={}; cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=5},'auto'); near(cr,11.0752); ok(mode=='separate')
+-- Confirm exact live stat override takes precedence and no talent double counting.
+S.live.crit=6.0752; S.live.talents.holycrit=5; S.live.critSchools={[2]=6.0752,[3]=6.0752,[6]=6.0752}; S.db.includeBuffs=true
+ctx=S.Context(); near(ctx.crit,11.0752); near(ctx.rawCrit,6.0752)
+S.overrides.stats.crit=17; ctx=S.Context(); near(ctx.crit,17); S.overrides.stats.crit=nil
+S.db.holyCritMode='included'; ctx=S.Context(); near(ctx.crit,6.0752); S.db.holyCritMode='auto'
+local diag=S.DiagnosticText(ctx); ok(diag:find('Raw client Holy crit:',1,true) and diag:find('Set pieces and modeled bonuses:',1,true))
+local tsv2=S.ExportSpells(ctx,S.Rows(ctx,'single')); ok(tsv2:find('Effective crit pct',1,true) and tsv2:find('Mana gained',1,true))
+ok(S.Calculate(spell('shield',10),ctx).delivery==nil); ok(S.Calculate(spell('mending',3),ctx).delivery==nil)
 combat=true; ok(S.Scan()==nil); combat=false
 -- UI smoke test with basic frame API mocks. This checks Lua callbacks, not actual rendering/API signatures.
 local frames={}; local methods={}; local function noop() end

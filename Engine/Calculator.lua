@@ -80,6 +80,7 @@ function S.Calculate(s,c,targets,condition)
   local manaPool=c.mana
   local casts=net>0 and math.floor(manaPool/net) or nil
   local r={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=amount,heal=healing,absorption=absorption,binding=binding,aegis=aegis,base=base,min=(min+hp*coeff)*mult,max=(max+hp*coeff)*mult,normal=normal*count,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*hp,modifier=mult,growth=growth,cost=cost,costSource=costSource,castSource=castSource,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=amount/occupied,hpm=net>0 and amount/net or nil,mps=net/occupied,casts=casts,poolHealing=casts and casts*amount or nil,delivery=amount/math.max(.01,duration),cooldownHPS=amount/math.max(occupied,cd),tick=(s.ticks and (s.kind=='hot' and expected/s.ticks or expected)) or nil,perTarget=expected,manaGain=isResource and base+c.spirit or nil,healthCost=isResource and base or nil}
+  if s.kind=='bounce' or isShield or isResource or s.kind=='contingency' then r.delivery=nil end
   r.category=isResource and 'resource' or isShield and 'absorb' or s.kind=='hot' and 'hot' or s.kind=='channel' and 'channel' or s.multi and 'multi' or s.cooldown and s.cooldown>=600 and 'emergency' or 'direct'
   r.standard=not condition and eligible and not isResource and net>0 and cd<600
   return r
@@ -106,9 +107,9 @@ end
 -- Complete diagnostic export: both views can be exported independently of filters.
 function S.ExportSpells(c,rows)
   local F=S.Fmt
-  local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier'}
+  local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier\tNormal min (full HoT or event)\tNormal max (full HoT or event)\tNormal total before secondary effects\tEffective crit pct\tTick expected\tEffective coefficient\tMana proc expected\tMana gained\tHealth sacrificed'}
   for _,r in ipairs(rows) do
-    out[#out+1]=table.concat({r.name,r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),r.costSource,r.castSource,F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5)},'\t')
+    out[#out+1]=table.concat({r.name,r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),r.costSource,r.castSource,F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5),F(r.min,2),F(r.max,2),F(r.normal,2),F(r.crit*100,4),F(r.tick,2),F(r.effectiveCoefficient,5),F(r.proc,2),F(r.manaGain,2),F(r.healthCost,2)},'\t')
   end
   return table.concat(out,'\n')
 end

@@ -99,8 +99,10 @@ function S.Scan()
   local data=S.classes[class]
   if not data then return nil,'SHC '..S.version..' supports Priests only.' end
   local c={class=class,classData=data,race=race,level=num(UnitLevel,'player') or 60,warnings={},known={},api={}}
-  local _,build,_,toc=safe(GetBuildInfo); c.build=build; c.toc=toc; if toc and toc~=S.interface then warn(c,'Client interface differs from v1.0 data target (16001). Verify spell mechanics before relying on rankings.') end
-  c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,2); c.haste=num(UnitSpellHaste,'player') or num(GetHaste)
+  local _,build,_,toc=safe(GetBuildInfo); c.build=build; c.toc=toc; if toc and toc~=S.interface then warn(c,'Client interface differs from SHC data target (16001). Verify spell mechanics before relying on rankings.') end
+  c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,2); c.critSchools={}
+  for school=2,7 do c.critSchools[school]=num(GetSpellCritChance,school) end
+  c.haste=num(UnitSpellHaste,'player') or num(GetHaste)
   c.spirit=stat(5); c.intellect=stat(4); c.mana=num(UnitPowerMax,'player',0)
   c.baseMana=num(UnitBaseMana,'player')
   local regen,casting=safe(GetManaRegen); c.regen=S.Number(regen) and regen*5 or nil; c.castingRegen=S.Number(casting) and casting*5 or nil
@@ -135,6 +137,24 @@ local function setEffects(data,counts,overrides)
   end end
   return totals
 end
+-- Holy Specialization is a spell-specific crit modifier in Forever, not necessarily
+-- reflected in the general school crit API. Auto is a heuristic, not live proof.
+function S.ResolveHolyCrit(snapshot, talents, mode)
+  local raw=snapshot.crit or 0
+  local old=snapshot.talents.holycrit or 0; local new=talents.holycrit or 0
+  local schools=snapshot.critSchools or {}; local peers={}
+  for i=3,7 do if S.Number(schools[i]) then peers[#peers+1]=schools[i] end end
+  table.sort(peers)
+  local peer=#peers>0 and peers[math.floor((#peers+1)/2)] or nil
+  local inferred,reason
+  if mode=='included' or mode=='separate' then inferred=mode; reason='manual setting'
+  elseif old==0 then inferred='separate'; reason='no detected Holy Specialization bonus'
+  elseif peer and math.abs(raw-peer-old)<.1 then inferred='included'; reason='Holy API crit exceeds other schools by detected talent rank'
+  elseif peer and math.abs(raw-peer)<.1 then inferred='separate'; reason='Holy API crit matches other schools'
+  else inferred='separate'; reason='spell-specific modifier; API comparison inconclusive' end
+  local delta=inferred=='separate' and new or new-old
+  return raw+delta,delta,inferred,reason,peer
+end
 function S.Context()
   local live=S.live; if not live then return nil end
   local b=live; local q=S.db; local o=S.overrides
@@ -154,7 +174,10 @@ function S.Context()
   c.power=b.power+new.hp-old.hp + (c.spirit*(c.talents.guidance or 0)-b.spirit*(b.talents.guidance or 0))*.05
   local oldMental=1+.02*(b.talents.mentalStrength or 0); local newMental=1+.02*(c.talents.mentalStrength or 0)
   if o.stats.intellect==nil then c.intellect=b.intellect/oldMental*newMental end
-  c.crit=b.crit+((c.talents.holycrit or 0)-(b.talents.holycrit or 0))+(c.intellect-b.intellect)/59.2
+  local crit,delta,mode,reason,peer=S.ResolveHolyCrit(b,c.talents,q.holyCritMode)
+  c.rawCrit=b.crit; c.holyCritDelta=delta; c.holyCritResolved=mode; c.holyCritReason=reason; c.critPeer=peer
+  c.crit=crit+(c.intellect-b.intellect)/59.2
+  if q.holyCritMode=='auto' and (b.talents.holycrit or 0)>0 then warn(c,'Holy Specialization crit auto mode: '..mode..' ('..reason..'). Verify against live crit behavior; Settings allows manual selection.') end
   c.mana=math.max(0,b.mana+(c.intellect-b.intellect)*15)
   for _,k in ipairs({'power','crit','mana'}) do if o.stats[k]~=nil then c[k]=o.stats[k] end end
   c.power=math.max(0,c.power); c.crit=S.Clamp(c.crit,0,100)
@@ -178,6 +201,15 @@ function S.DiagnosticText(c)
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
   lines[#lines+1]='Requested buffs: '..tostring(c.settings.includeBuffs)..' | actual snapshot: '..tostring(c.snapshotSource)..' | API cost: '..tostring(c.useAPICost)..' | API cast: '..tostring(c.useAPITiming)
+  lines[#lines+1]='Raw client Holy crit: '..tostring(c.rawCrit)..' | effective Holy crit: '..tostring(c.crit)..' | talent adjustment: '..tostring(c.holyCritDelta)..' | mode: '..tostring(c.settings.holyCritMode)..' / '..tostring(c.holyCritResolved)..' ('..tostring(c.holyCritReason)..')'
+  local schools={}; for i=2,7 do schools[#schools+1]=i..'='..tostring((c.critSchools or {})[i]) end
+  lines[#lines+1]='Client school crit: '..table.concat(schools,' | ')
+  lines[#lines+1]='Expected set procs enabled: '..tostring(c.settings.expectedProcs)..' | detected/overridden expected mana per eligible cast: '..tostring(c.manaProc)
+  lines[#lines+1]='Set pieces and modeled bonuses:'
+  for _,set in ipairs(c.classData.sets) do lines[#lines+1]=set.name..': '..tostring(c.sets[set.key] or 0)..' pieces' end
+  for _,key in ipairs({'hp','spirit','mp5','proc','cooldown'}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
+  local conditions={}; for key,value in pairs(c.conditions or {}) do if value then conditions[#conditions+1]=key end end; table.sort(conditions)
+  lines[#lines+1]='Conditional rows: '..tostring(c.settings.conditional)..' | selected conditions: '..table.concat(conditions,', ')
   lines[#lines+1]='Downranking: grace '..c.settings.rankGrace..', decay '..c.settings.rankDecay..', floor '..c.settings.rankFloor
   for _,w in ipairs(c.warnings) do lines[#lines+1]='WARNING: '..w end
   lines[#lines+1]='Talents:'; for _,t in ipairs(c.classData.talents) do lines[#lines+1]=t[2]..': '..c.talents[t[1]]..'/'..t[3] end

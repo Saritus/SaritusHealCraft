@@ -1,10 +1,10 @@
-# SaritusHealCraft (SHC) — v1.1
+# SaritusHealCraft (SHC) — v1.2
 
 **WoW Forever | Priest healing theorycraft | Out-of-combat preparation**
 
 SaritusHealCraft helps you choose which healing spells and ranks to put on your action bars before a raid. It reads your current character and calculates expected healing, healing per second (HPS), healing per mana (HPM), mana costs and cast times. It also shows which ranks offer the strongest trade-off between throughput and efficiency.
 
-Version **1.1** incorporates the first live diagnostics from v1.0 on Forever build 71139 (German client). The original version successfully read character data and spellbook costs and produced the multi-target export. This updated version has been tested offline, but the updated UI and healing amounts still require live validation. Please treat numerical results as theorycraft estimates until the in-game validation described below has been performed. It targets the Forever 1.60.1 interface (16001); the reference data are from several Forever sources, including build 71139-era data, rather than a single independently verified client dump.
+Version **1.2** incorporates two rounds of live diagnostics from v1.0 and v1.1 on Forever build 71139 (German client). Those releases successfully read character data, localized traits, set IDs, spellbook costs and cast times. The current update has been tested offline, but its new crit heuristic, updated UI and healing amounts still require live validation. Please treat numerical results as theorycraft estimates until the in-game validation described below has been performed. It targets the Forever 1.60.1 interface (16001); the reference data are from several Forever sources, including build 71139-era data, rather than a single independently verified client dump.
 
 ## Installation
 
@@ -149,6 +149,15 @@ This version is suitable for initial in-game evaluation rather than claiming ful
 
 Send your report with game build, spell ID/rank, character diagnostics, expected versus observed values, active talents/buffs and the full Lua error (if any). Avoid including any private information you do not want to share. Copy calculation in the detail view includes the model inputs needed to diagnose disagreements. The included offline test suite checks mathematical regressions and basic mocked UI callbacks; it cannot substitute for these client tests.
 
+## v1.2 changes
+
+- Holy Specialization is now treated as a potentially separate spell-specific critical chance modifier. **Settings → Advanced model assumptions → Holy Specialization crit mode** cycles between Auto (default), Add separately and Already included. Auto compares the reported Holy school crit with other schools, treating an equal value as evidence that the talent is not included; if inconclusive it assumes a separate bonus. This is an explicitly provisional heuristic, not direct proof of effective spell crit. An absolute Holy crit override remains the final effective value. The Character tab and diagnostics distinguish raw API crit from the talent adjustment. See [Forever Holy Specialization spell data](https://www.wowhead.com/forever/spell=14889/holy-specialization) for the spell-specific modifier.
+- Diagnostics now report all six school crit values, inferred crit mode, set counts and modeled set effects, mana-proc preference and selected conditions. Full TSV export adds normal healing bounds, effective crit, tick expectation, effective coefficient, expected mana return and resource effects.
+- Removed misleading delivery HPS for absorption, resource effects and unpredictable bouncing heals; cast-time potential and cooldown-limited throughput remain available.
+- Fixed Analysis category selection when switching between single and multi-target views.
+- v1.1 live report confirms client mana and cast-time reads are active. Healing magnitudes and crit treatment still require controlled live testing.
+- All releases use two-component version numbers only (v1.0, v1.1, v1.2, etc.).
+
 ## v1.1 changes
 
 - Use client costs and cast times from the selected snapshot, including live fallback when an unbuffed baseline is missing. Healing-power-only overrides no longer disable client costs. Haste overrides use modeled timing while keeping client mana costs when applicable.
@@ -157,11 +166,11 @@ Send your report with game build, spell ID/rank, character diagnostics, expected
 - **Settings → Copy all spell data** exports both views regardless of table filters. The export now includes spell ID, conditional state, cost/timing source, occupied time, GCD, delivery and cooldown HPS, coefficient and rank multiplier.
 - Character diagnostics explicitly state requested buffs, actual snapshot source and whether client costs/timing are enabled. Spell details identify the cost and cast source.
 
-## Known limitations in v1.1
+## Known limitations in v1.2
 
 - The actual Forever UI API, rendering, talent IDs, spellbook rank IDs, mana rounding and client behavior still require live testing. The addon uses guarded API reads where possible and labels incomplete scans. Unknown rank availability can fall back to level/talent inference; inspect diagnostics if the result looks wrong.
 - Penance rank costs and healing values differ between historical databases; the model uses post-tuning estimates (rank 4: 425 per volley and 19% per volley). Prayer of Mending's high-rank coefficient and maximum charge count are provisional. Base-growth interpolation, Gnome racial coefficients, Dark Sacrifice Spirit contribution, Divine Aegis cap/stacking, Holy Binding interaction, haste/GCD rules, spell-specific mana refunds and free-cast eligibility require validation.
-- Crits are modeled with a standard 150% multiplier. Some special spells may behave differently. All ranks are evaluated assuming full potential, no overhealing, no interrupted channels, no unused HoT ticks, no lost bounces and full shield consumption. No actual combat history is collected.
+- Crits are modeled with a standard 150% multiplier. The Holy Specialization auto heuristic can be wrong if other school-specific effects exist; compare the API school values and adjust the setting if necessary. Some special spells may behave differently. All ranks are evaluated assuming full potential, no overhealing, no interrupted channels, no unused HoT ticks, no lost bounces and full shield consumption. No actual combat history is collected.
 - Current effective stats are read directly to avoid adding gear/talent bonuses twice. Unbuffed reconstruction requires a matching snapshot, as described above. Item-specific proc effects beyond the listed sets are not comprehensively implemented.
 - English interface; client-localized spell names are used where available. Talent recognition includes localized spell names and some German labels, but a full German interface is not part of this release.
 - Focus is Priest level 60; lower-level ranks are supported through the same engine but their scaling is less validated. Other healing classes are intentionally not included yet.
@@ -193,4 +202,4 @@ SHC is specific to Forever; it does not intentionally use unchanged Classic Era 
 - [Forever API development kit](https://github.com/Thunderz96/forever-addon-kit), [Forever API reference](https://wowaddons.gg/forever-api/C_Traits)
 - [Virtuous set](https://foreverdiff.com/sets/vestments-of-the-virtuous-1675/), [Devout set](https://www.wowhead.com/forever/item-set=182/vestments-of-the-devout), [Conviction set](https://foreverchanges.pro/sets/2104/vestments-of-conviction)
 
-SaritusHealCraft is an independent addon, not affiliated with Blizzard or ElvUI. It uses no external network access, combat automation, overlays, action-bar modifications, tooltip modifications or gameplay hooks. No data are uploaded. Settings are saved locally by WoW. Version 1.1 is intended for personal testing before a future public CurseForge release.
+SaritusHealCraft is an independent addon, not affiliated with Blizzard or ElvUI. It uses no external network access, combat automation, overlays, action-bar modifications, tooltip modifications or gameplay hooks. No data are uploaded. Settings are saved locally by WoW. Version 1.2 is intended for personal testing before a future public CurseForge release.

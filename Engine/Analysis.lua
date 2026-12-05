@@ -51,14 +51,14 @@ function S.Leaders(rows,category)
 end
 function S.Breakpoints(c,key,limit)
   local rows={}; limit=limit or math.max(2000,c.power*2)
-  local c0=S.Copy(c); c0.power=0; c0.useAPI=false
+  local c0=S.Copy(c); c0.power=0
   local c1=S.Copy(c0); c1.power=1
   for _,s in ipairs(c.classData.spells) do if s.key==key then
     local a,b=S.Calculate(s,c0,1,false),S.Calculate(s,c1,1,false)
     if a.standard and a.hpm and b.hpm then rows[#rows+1]={s=s,a=a.hpm,b=b.hpm-a.hpm} end
   end end
   -- Piecewise effects (Aegis cap) can break linearity; use numerical sweep + bisection on actual engine.
-  local cx=S.Copy(c); cx.useAPI=false
+  local cx=S.Copy(c)
   local function best(hp)
     cx.power=hp; local winner,score
     for _,v in ipairs(rows) do local r=S.Calculate(v.s,cx,1,false); if r.hpm and (not score or r.hpm>score) then winner,score=v.s,r.hpm end end

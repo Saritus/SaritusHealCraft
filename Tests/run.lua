@@ -11,13 +11,13 @@ local c={level=60,race='Dwarf',power=500,crit=20,haste=0,mana=6000,spirit=200,in
 local ids={}; for _,s in ipairs(S.Priest.spells) do ok(not ids[s.id],'duplicate spell ID'); ids[s.id]=true; ok(s.min<=s.max and s.mana>=0 and s.coefficient>=0 and s.level<=60,'invalid data') end
 near(S.Downrank(60,34,c.settings),.55); near(S.Downrank(60,46,c.settings),1); near(S.Downrank(60,1,c.settings),.1)
 local g=spell('greater',5); local r=S.Calculate(g,c); near(r.amount,(1960+500*3/3.5)*1.1); near(r.hpm,r.amount/710); near(r.hps,r.amount/3); ok(r.casts==8)
-c.talents={healing=3,improved=3,fury=5}; r=S.Calculate(g,c); near(r.amount,(1960+500*3/3.5)*1.1*1.1); near(r.cast,2.5); near(r.cost,604)
-c.talents.litany=2; local cond=S.Calculate(g,c,1,true); near(cond.refund,71); near(cond.net,533)
+c.talents={healing=3,improved=3,fury=5}; r=S.Calculate(g,c); near(r.amount,(1960+500*3/3.5)*1.1*1.1); near(r.cast,2.5); near(r.cost,603)
+c.talents.litany=2; local cond=S.Calculate(g,c,1,true); near(cond.refund,71); near(cond.net,532)
 c.talents.inner=1; cond=S.Calculate(g,c,1,true); ok(cond.cost==0 and cond.hpm==nil and not cond.standard)
 c.talents={renew=3}; r=S.Calculate(spell('renew',10),c); near(r.amount,1330*1.15*1.1); near(r.tick,r.amount/5); near(r.delivery,r.amount/15); near(r.hps,r.amount/1.5)
 c.talents={binding=1}; r=S.Calculate(spell('flash',7),c); near(r.binding,r.heal/3); near(r.amount,r.heal)
 c.talents={aegis=3}; r=S.Calculate(g,c); near(r.aegis,math.min(1200,(1960+500*3/3.5)*1.5*.15)*.2); near(r.amount,r.heal+r.absorption)
-c.talents={shield=3,soul=1,mental=3}; r=S.Calculate(spell('shield',10),c); near(r.absorption,(928+50)*1.2); near(r.heal,0); near(r.cost,383); near(r.cooldown,0)
+c.talents={shield=3,soul=1,mental=3}; r=S.Calculate(spell('shield',10),c); near(r.absorption,(928+50)*1.2); near(r.heal,0); near(r.cost,382); near(r.cooldown,0)
 c.talents={penance=1,mending=1,nova=1}; r=S.Calculate(spell('penance',4),c); near(r.amount,(425+500*.19)*1.1*3); near(r.cast,2); near(r.tick,r.amount/3)
 r=S.Calculate(spell('mending',3),c,5); near(r.amount,(413+500*.43)*1.1*5)
 local rows=S.Rows(c,'multi'); local count=0; for _,v in ipairs(rows) do if v.spell.key=='prayer' and v.rank==5 then count=count+1; near(v.amount,v.perTarget*v.targets) end end; ok(count==5,'five group rows')
@@ -26,6 +26,12 @@ local single=S.Rows(c,'single'); local filtered=S.Filter(single,{hideUnlearned=t
 S.Sort(single,{sort='hpm',descending=true}); ok(single[1].hpm>=single[2].hpm)
 local family,breaks=S.Breakpoints(c,'greater',2000); ok(#family==5 and #breaks>=2,'breakpoints'); ok(breaks[1].spell.rank==5)
 c.rankOverrides[g.id]={coefficient=1,min=1000,max=1000}; r=S.Calculate(g,c); near(r.amount,1650); c.rankOverrides={}
+-- Live diagnostic costs observed on build 71139 (31/20 Discipline/Holy).
+local d=S.Copy(c); d.talents={improved=3,mental=3,soul=1,fury=5}; d.haste=15
+for _,case in ipairs({{'greater',1,314},{'renew',2,58},{'nova',1,166},{'penance',1,127},{'penance',3,229},{'shield',10,382}}) do
+  local v=S.Calculate(spell(case[1],case[2]),d); near(v.cost,case[3]); ok(v.costSource=='model')
+end
+near(S.Calculate(spell('greater',1),d).cast,2.5/1.15)
 -- Mocked client data with effective stats, trait tree, equipped Virtuous pieces and auras.
 local combat=false; function InCombatLockdown() return combat end
 function UnitClass() return 'Priest','PRIEST' end; function UnitRace() return 'Dwarf','Dwarf' end; function UnitLevel() return 60 end
@@ -41,9 +47,15 @@ C_Traits={GetConfigInfo=function() return {treeIDs={12}} end,GetTreeNodes=functi
 C_Item={GetItemInfo=function() return 'Virtuous item' end}; C_UnitAuras={GetAuraDataByIndex=function() end}
 S.conditions={litany=true,hope=true}; local live=S.Scan(); ok(live and live.talents.guidance==5); ok(live.sets.virtuous==4); ok(S.baseline~=nil)
 local ctx=S.Context(); near(ctx.power,500); ok(ctx.manaProc==10); near(S.Calculate(g,ctx).cost,604)
-S.overrides.stats.spirit=240; ctx=S.Context(); near(ctx.power,510); ok(not ctx.useAPI); S.overrides.stats.spirit=nil
+S.overrides.stats.spirit=240; ctx=S.Context(); near(ctx.power,510); ok(ctx.useAPI); S.overrides.stats.spirit=nil
 S.overrides.sets['virtuous:6']=true; ctx=S.Context(); near(ctx.power,523); S.overrides.sets={}
-S.db.includeBuffs=false; ctx=S.Context(); ok(ctx.baselineValid); near(ctx.power,500); combat=true; ok(S.Scan()==nil); combat=false
+S.db.includeBuffs=false; ctx=S.Context(); ok(ctx.baselineValid); near(ctx.power,500); ok(ctx.useAPI); near(S.Calculate(g,ctx).cost,604)
+S.baseline=nil; ctx=S.Context(); ok(not ctx.baselineValid and ctx.useAPI); ok(ctx.snapshotSource=='live'); near(S.Calculate(g,ctx).cost,604); ok(S.Calculate(g,ctx).costSource=='client')
+S.overrides.stats.power=700; ctx=S.Context(); ok(ctx.useAPI); near(S.Calculate(g,ctx).cost,604)
+S.overrides.stats.haste=15; ctx=S.Context(); ok(ctx.useAPICost and not ctx.useAPITiming); near(S.Calculate(g,ctx).cast,3/1.15)
+S.overrides.stats={}; S.overrides.talents.improved=3; ctx=S.Context(); ok(not ctx.useAPICost and not ctx.useAPITiming); near(S.Calculate(g,ctx).cost,603); S.overrides.talents={}
+ctx=S.Context(); local tsv=S.ExportSpells(ctx,S.Rows(ctx,'single')); ok(tsv:find('Cost source',1,true) and tsv:find('Greater Heal',1,true) and tsv:find('client',1,true))
+combat=true; ok(S.Scan()==nil); combat=false
 -- UI smoke test with basic frame API mocks. This checks Lua callbacks, not actual rendering/API signatures.
 local frames={}; local methods={}; local function noop() end
 local function frame(parent) local o={parent=parent,width=900,height=650,shown=true,scripts={},text='',scrollValue=0}; frames[#frames+1]=o; return setmetatable(o,{__index=function(_,k) return methods[k] or (k:match('^Set') or k:match('^Register') or k:match('^Enable') or k:match('^Clear') or k:match('^Update') or k:match('^Highlight') or k:match('^Start') or k:match('^Stop') or k:match('^Unregister')) and noop or nil end}) end

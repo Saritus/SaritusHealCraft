@@ -1,10 +1,10 @@
-# SaritusHealCraft (SHC) — v1.0
+# SaritusHealCraft (SHC) — v1.1
 
 **WoW Forever | Priest healing theorycraft | Out-of-combat preparation**
 
 SaritusHealCraft helps you choose which healing spells and ranks to put on your action bars before a raid. It reads your current character and calculates expected healing, healing per second (HPS), healing per mana (HPM), mana costs and cast times. It also shows which ranks offer the strongest trade-off between throughput and efficiency.
 
-This is the first installable testing release, version **1.0**. Its Lua calculation engine and mocked UI have been tested offline, but it has not yet been run in the actual Forever client. Please treat numerical results as theorycraft estimates until the in-game validation described below has been performed. It targets the Forever 1.60.1 interface (16001); the reference data are from several Forever sources, including build 71139-era data, rather than a single independently verified client dump.
+Version **1.1** incorporates the first live diagnostics from v1.0 on Forever build 71139 (German client). The original version successfully read character data and spellbook costs and produced the multi-target export. This updated version has been tested offline, but the updated UI and healing amounts still require live validation. Please treat numerical results as theorycraft estimates until the in-game validation described below has been performed. It targets the Forever 1.60.1 interface (16001); the reference data are from several Forever sources, including build 71139-era data, rather than a single independently verified client dump.
 
 ## Installation
 
@@ -149,7 +149,15 @@ This version is suitable for initial in-game evaluation rather than claiming ful
 
 Send your report with game build, spell ID/rank, character diagnostics, expected versus observed values, active talents/buffs and the full Lua error (if any). Avoid including any private information you do not want to share. Copy calculation in the detail view includes the model inputs needed to diagnose disagreements. The included offline test suite checks mathematical regressions and basic mocked UI callbacks; it cannot substitute for these client tests.
 
-## Known limitations in v1.0
+## v1.1 changes
+
+- Use client costs and cast times from the selected snapshot, including live fallback when an unbuffed baseline is missing. Healing-power-only overrides no longer disable client costs. Haste overrides use modeled timing while keeping client mana costs when applicable.
+- Modeled half-mana ties round down, matching the six observed diagnostic examples from build 71139. Other hypothetical costs remain estimates.
+- Breakpoint curves use the same available client costs as the spell table.
+- **Settings → Copy all spell data** exports both views regardless of table filters. The export now includes spell ID, conditional state, cost/timing source, occupied time, GCD, delivery and cooldown HPS, coefficient and rank multiplier.
+- Character diagnostics explicitly state requested buffs, actual snapshot source and whether client costs/timing are enabled. Spell details identify the cost and cast source.
+
+## Known limitations in v1.1
 
 - The actual Forever UI API, rendering, talent IDs, spellbook rank IDs, mana rounding and client behavior still require live testing. The addon uses guarded API reads where possible and labels incomplete scans. Unknown rank availability can fall back to level/talent inference; inspect diagnostics if the result looks wrong.
 - Penance rank costs and healing values differ between historical databases; the model uses post-tuning estimates (rank 4: 425 per volley and 19% per volley). Prayer of Mending's high-rank coefficient and maximum charge count are provisional. Base-growth interpolation, Gnome racial coefficients, Dark Sacrifice Spirit contribution, Divine Aegis cap/stacking, Holy Binding interaction, haste/GCD rules, spell-specific mana refunds and free-cast eligibility require validation.
@@ -185,4 +193,4 @@ SHC is specific to Forever; it does not intentionally use unchanged Classic Era 
 - [Forever API development kit](https://github.com/Thunderz96/forever-addon-kit), [Forever API reference](https://wowaddons.gg/forever-api/C_Traits)
 - [Virtuous set](https://foreverdiff.com/sets/vestments-of-the-virtuous-1675/), [Devout set](https://www.wowhead.com/forever/item-set=182/vestments-of-the-devout), [Conviction set](https://foreverchanges.pro/sets/2104/vestments-of-conviction)
 
-SaritusHealCraft is an independent addon, not affiliated with Blizzard or ElvUI. It uses no external network access, combat automation, overlays, action-bar modifications, tooltip modifications or gameplay hooks. No data are uploaded. Settings are saved locally by WoW. Version 1.0 is intended for personal testing before a future public CurseForge release.
+SaritusHealCraft is an independent addon, not affiliated with Blizzard or ElvUI. It uses no external network access, combat automation, overlays, action-bar modifications, tooltip modifications or gameplay hooks. No data are uploaded. Settings are saved locally by WoW. Version 1.1 is intended for personal testing before a future public CurseForge release.

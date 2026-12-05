@@ -2,7 +2,7 @@
 ## Title: SaritusHealCraft
 ## Notes: Forever Priest healing and rank theorycrafting. Out of combat only.
 ## Author: Saritus
-## Version: 1.0
+## Version: 1.1
 ## SavedVariables: SaritusHealCraftDB
 ## AllowLoadGameType: camelot
 ## IconTexture: Interface\Icons\Spell_Holy_GreaterHeal

@@ -97,7 +97,7 @@ function S.Scan()
   if S.Combat() then return nil,'In combat' end
   local _,class=safe(UnitClass,'player'); local _,race=safe(UnitRace,'player')
   local data=S.classes[class]
-  if not data then return nil,'SHC 1.0 supports Priests only.' end
+  if not data then return nil,'SHC '..S.version..' supports Priests only.' end
   local c={class=class,classData=data,race=race,level=num(UnitLevel,'player') or 60,warnings={},known={},api={}}
   local _,build,_,toc=safe(GetBuildInfo); c.build=build; c.toc=toc; if toc and toc~=S.interface then warn(c,'Client interface differs from v1.0 data target (16001). Verify spell mechanics before relying on rankings.') end
   c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,2); c.haste=num(UnitSpellHaste,'player') or num(GetHaste)
@@ -160,7 +160,15 @@ function S.Context()
   c.power=math.max(0,c.power); c.crit=S.Clamp(c.crit,0,100)
   c.manaProc=new.proc; c.cooldownReduction=new.cooldown; c.setEffects=new
   c.regen=(b.regen or 0)+(new.mp5-old.mp5); c.castingRegen=(b.castingRegen or 0)+(new.mp5-old.mp5)
-  c.useAPI=q.includeBuffs and not next(o.stats) and not next(o.talents) and not next(o.sets)
+  -- The selected snapshot owns both its stats and its API spell values. Even when
+  -- the unbuffed request falls back to live data, those live values are consistent.
+  -- Power, crit, spirit, intellect and mana overrides do not change fixed costs.
+  local sameMechanics=o.stats.level==nil and not next(o.talents) and not next(o.sets)
+  c.useAPICost=sameMechanics
+  c.useAPITiming=sameMechanics and o.stats.haste==nil
+  c.useAPI=c.useAPICost and c.useAPITiming
+  c.snapshotSource=b==live and 'live' or 'captured baseline'
+  c.known=S.Copy(live.known) -- Learning a spell does not invalidate a stat baseline.
   c.baselineValid=baselineValid and true or false
   return c
 end
@@ -169,6 +177,7 @@ function S.DiagnosticText(c)
   local lines={'SaritusHealCraft v'..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
+  lines[#lines+1]='Requested buffs: '..tostring(c.settings.includeBuffs)..' | actual snapshot: '..tostring(c.snapshotSource)..' | API cost: '..tostring(c.useAPICost)..' | API cast: '..tostring(c.useAPITiming)
   lines[#lines+1]='Downranking: grace '..c.settings.rankGrace..', decay '..c.settings.rankDecay..', floor '..c.settings.rankFloor
   for _,w in ipairs(c.warnings) do lines[#lines+1]='WARNING: '..w end
   lines[#lines+1]='Talents:'; for _,t in ipairs(c.classData.talents) do lines[#lines+1]=t[2]..': '..c.talents[t[1]]..'/'..t[3] end

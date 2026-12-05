@@ -1,5 +1,5 @@
 local _, S = ...
-S.version = '1.0'
+S.version = '1.1'
 S.interface = 16001
 S.dataBuild = '1.60.1.71139 (mixed extracted and community data)'
 S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, rankGrace = 17, rankFloor = .1, rankDecay = .05, rankPenalty = true, lowPenalty = false, expectedProcs = false, conditional = false }

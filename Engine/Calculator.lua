@@ -50,11 +50,16 @@ function S.Calculate(s,c,targets,condition)
   cast=cast/(1+c.haste/100)
   -- Prefer live values only for matching live inputs, no conditional buff or user override.
   local api=c.api and c.api[s.id]
-  if c.useAPI and api and not next(o) then
-    if api.cost~=nil and (api.cost>0 or mana==0) and not c.liveFreeCast then cost=api.cost end
-    if api.cast and api.cast>0 and s.cast>0 and s.kind~='channel' then cast=api.cast end
+  local costSource,castSource='model','model'
+  local useCost=c.useAPICost; if useCost==nil then useCost=c.useAPI end
+  local useTiming=c.useAPITiming; if useTiming==nil then useTiming=c.useAPI end
+  if api then
+    if useCost and o.mana==nil and api.cost~=nil and (api.cost>0 or mana==0) and not c.liveFreeCast then cost=api.cost; costSource='client' end
+    if useTiming and o.cast==nil and api.cast and api.cast>0 and s.cast>0 and s.kind~='channel' then cast=api.cast; castSource='client' end
   end
-  cost=math.max(0,S.Round(cost))
+  -- Live build 71139 examples consistently round half-mana ties down.
+  -- This is a fallback model, not an independently proven general rounding rule.
+  cost=math.max(0,math.ceil(cost-.5-1e-8))
   local refund=0
   if condition and c.conditions.litany and not isShield and not isResource then refund=mana*.05*rank(t,'litany') end
   local free=condition and ((c.conditions.inner and rank(t,'inner')>0) or (s.key=='nova' and c.conditions.nova and rank(t,'searing')>0) or (c.conditions.redemption and rank(t,'redemption')>0)) and not isResource
@@ -74,7 +79,7 @@ function S.Calculate(s,c,targets,condition)
   if s.level>c.level or (s.race and s.race~=c.race) then eligible=false end
   local manaPool=c.mana
   local casts=net>0 and math.floor(manaPool/net) or nil
-  local r={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=amount,heal=healing,absorption=absorption,binding=binding,aegis=aegis,base=base,min=(min+hp*coeff)*mult,max=(max+hp*coeff)*mult,normal=normal*count,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*hp,modifier=mult,growth=growth,cost=cost,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=amount/occupied,hpm=net>0 and amount/net or nil,mps=net/occupied,casts=casts,poolHealing=casts and casts*amount or nil,delivery=amount/math.max(.01,duration),cooldownHPS=amount/math.max(occupied,cd),tick=(s.ticks and (s.kind=='hot' and expected/s.ticks or expected)) or nil,perTarget=expected,manaGain=isResource and base+c.spirit or nil,healthCost=isResource and base or nil}
+  local r={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=amount,heal=healing,absorption=absorption,binding=binding,aegis=aegis,base=base,min=(min+hp*coeff)*mult,max=(max+hp*coeff)*mult,normal=normal*count,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*hp,modifier=mult,growth=growth,cost=cost,costSource=costSource,castSource=castSource,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=amount/occupied,hpm=net>0 and amount/net or nil,mps=net/occupied,casts=casts,poolHealing=casts and casts*amount or nil,delivery=amount/math.max(.01,duration),cooldownHPS=amount/math.max(occupied,cd),tick=(s.ticks and (s.kind=='hot' and expected/s.ticks or expected)) or nil,perTarget=expected,manaGain=isResource and base+c.spirit or nil,healthCost=isResource and base or nil}
   r.category=isResource and 'resource' or isShield and 'absorb' or s.kind=='hot' and 'hot' or s.kind=='channel' and 'channel' or s.multi and 'multi' or s.cooldown and s.cooldown>=600 and 'emergency' or 'direct'
   r.standard=not condition and eligible and not isResource and net>0 and cd<600
   return r
@@ -96,4 +101,14 @@ function S.Rows(c,view)
     end
   end
   return rows
+end
+
+-- Complete diagnostic export: both views can be exported independently of filters.
+function S.ExportSpells(c,rows)
+  local F=S.Fmt
+  local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier'}
+  for _,r in ipairs(rows) do
+    out[#out+1]=table.concat({r.name,r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),r.costSource,r.castSource,F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5)},'\t')
+  end
+  return table.concat(out,'\n')
 end

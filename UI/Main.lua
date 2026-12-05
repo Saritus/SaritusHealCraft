@@ -23,7 +23,7 @@ function U:Create()
   f:SetPoint(S.db.point or 'CENTER',UIParent,S.db.relativePoint or 'CENTER',S.db.x or 0,S.db.y or 0); f:EnableMouse(true)
   local head=CreateFrame('Frame',nil,f); head:SetPoint('TOPLEFT'); head:SetPoint('TOPRIGHT'); head:SetHeight(46); head:EnableMouse(true); head:RegisterForDrag('LeftButton'); head:SetScript('OnDragStart',function() f:StartMoving() end); head:SetScript('OnDragStop',function() f:StopMovingOrSizing(); local a,_,b,x,y=f:GetPoint(); S.db.point=a;S.db.relativePoint=b;S.db.x=x;S.db.y=y end)
   local brand=W.Font(head,20,C.accent); brand:SetPoint('TOPLEFT',14,-8); brand:SetText('SaritusHealCraft')
-  local v=W.Font(head,11,C.muted); v:SetPoint('TOPLEFT',15,-31); v:SetText('FOREVER  /  PRIEST  /  v1.0')
+  local v=W.Font(head,11,C.muted); v:SetPoint('TOPLEFT',15,-31); v:SetText('FOREVER  /  PRIEST  /  v'..S.version)
   local close=W.NewButton(head); close:SetPoint('TOPRIGHT',-10,-9); close:SetSize(30,26); W.ButtonState(close,'X',function() f:Hide() end)
   local ref=W.NewButton(head); ref:SetPoint('RIGHT',close,'LEFT',-8,0); ref:SetSize(76,26); W.ButtonState(ref,'Refresh',function() S.Scan(); U:Render() end)
   self.mode=W.Font(head,11,C.muted,'RIGHT'); self.mode:SetPoint('RIGHT',ref,'LEFT',-12,0); self.mode:SetWidth(260)
@@ -40,7 +40,7 @@ function U:Create()
 end
 function U:Toggle()
   if S.Combat() then S.Msg('Available out of combat only.'); return end
-  local _,cl=UnitClass('player'); if not S.classes[cl] then S.Msg('SHC 1.0 supports Priests only.'); return end
+  local _,cl=UnitClass('player'); if not S.classes[cl] then S.Msg('SHC '..S.version..' supports Priests only.'); return end
   self:Create(); self.frame:SetShown(not self.frame:IsShown())
 end
 function U:Render(resetScroll)
@@ -121,7 +121,7 @@ function U:Analysis(c,w)
   local family,breaks,limit=S.Breakpoints(c,self.breakFamily)
   if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
   local gx,gy,gw,gh=52,y+15,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
-  local cx=S.Copy(c); cx.useAPI=false
+  local cx=S.Copy(c)
   local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,1,false).hpm or 0 end
   for _,v in ipairs(family) do maxY=math.max(maxY,value(v.s,limit)) end; maxY=math.ceil(maxY*1.1)
   for i=0,5 do local xx=gx+gw*i/5; W.Rect(p,xx,gy,1,gh,C.edge); text(p,xx-28,gy+gh+4,56,16,F(limit*i/5),C.muted,10,'CENTER') end
@@ -131,7 +131,7 @@ function U:Analysis(c,w)
   text(p,0,y,w,20,'Current healing power: '..F(c.power)..'  |  Healing power on X-axis; HPM on Y-axis',C.muted,11,'CENTER'); y=y+26
   for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,v.s.name..' R'..v.s.rank,C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
   y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,(i==1 and 'From 0' or 'At ~'..F(b.power,1))..' healing power → '..b.spell.name..' rank '..b.spell.rank,C.accent,12); y=y+24 end
-  return note(p,y,w,'Calculated using one target / full duration and the active character model. Curves use modeled costs so live-cost rounding can shift a breakpoint slightly. Very narrow transitions may be missed by numerical sampling.')
+  return note(p,y,w,'Calculated using one target / full duration and the active character model. Curves use the same available client costs or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.')
 end
 function U:Character(c,w)
   local p=self.pool; local live=S.live; local y=self:StatStrip(c,w)
@@ -180,7 +180,7 @@ function U:Settings(c,w)
   y=section(p,y,w,'Diagnostics and validation')
   text(p,0,y,w,23,'Client build: '..tostring(c.build)..' | Data: '..S.dataBuild,C.muted,11); y=y+26
   for _,v in ipairs(c.warnings) do y=note(p,y,w,v,C.warn) end
-  W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,180,27,'Copy visible spell data',function() local rows=getRows(c); local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM'}; for _,r in ipairs(rows) do out[#out+1]=table.concat({r.name,r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3)},'\t') end; U:CopyText(table.concat(out,'\n'),'Spell data (tab-separated)') end); y=y+37
+  W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,180,27,'Copy visible spell data',function() U:CopyText(S.ExportSpells(c,getRows(c)),'Visible spell data (TSV)') end); W.Button(p,372,y,190,27,'Copy all spell data',function() local all={}; for _,view in ipairs({'single','multi'}) do for _,r in ipairs(S.Rows(c,view)) do all[#all+1]=r end end; U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
   return note(p,y,w,'No networking, no action-bar changes, no combat tracking. Open with /shc. All temporary character and per-spell calibration overrides reset when reloading or logging in. UI preferences and model settings are saved.')
 end
 function U:Modal(which,title,width,height)
@@ -218,6 +218,7 @@ function U:Details(r,c)
   y=section(p,y+4,w,'Mana and timing'); line('Initial mana cost',F(r.cost,2)); line('Conditional refund',F(r.refund,2)); line('Expected set proc return',F(r.proc,2)); line('Net expected cost',F(r.net,2)); line('Cast / channel time',F(r.cast,3)..'s'); line('Global cooldown',F(r.gcd,3)..'s'); line('Occupied time',F(r.occupied,3)..'s'); line('Cooldown',F(r.cooldown,2)..'s'); line('Mana spent / second',F(r.mps,2)); line('Casts per starting mana pool',F(r.casts)); line('Potential per starting mana pool',F(r.poolHealing,2))
   y=note(p,y+4,w,'Confidence: '..r.spell.confidence..'. Values are theoretical; no overhealing, interrupted channels or target availability. '..(r.spell.condition or ''),C.warn)
   y=section(p,y,w,'Optional rank calibration'); y=note(p,y,w,'Enter observed base min/max (at current level), coefficient as decimal, or base mana/cast. Clear an input + Enter to restore the model. Changes update every target-count row of this rank.')
+  line('Mana cost source',r.costSource); line('Cast time source',r.castSource)
   local o=S.overrides.ranks[r.spell.id] or {}
   for _,a in ipairs({{'min','Base minimum',0,20000},{'max','Base maximum',0,20000},{'coefficient','Intrinsic coefficient',0,5},{'mana','Base mana cost',0,20000},{'cast','Base cast time',0,20}}) do local k=a[1]; text(p,0,y,w-120,25,a[2]); W.Edit(p,w-110,y,110,25,o[k] or '',function(v) local n=tonumber(v); local t=S.overrides.ranks[r.spell.id] or {}; if v=='' then t[k]=nil elseif S.Number(n) then t[k]=S.Clamp(n,a[3],a[4]) end; if not next(t) then S.overrides.ranks[r.spell.id]=nil else S.overrides.ranks[r.spell.id]=t end; local cc=S.Context(); refresh(); U:Details(S.Calculate(r.spell,cc,r.targets,r.condition),cc) end); y=y+29 end
   if r.spell.kind=='bounce' or r.spell.kind=='channel' then text(p,0,y,w-120,25,'Maximum triggers / volleys'); W.Edit(p,w-110,y,110,25,o.ticks or '',function(v) local n=tonumber(v); local t=S.overrides.ranks[r.spell.id] or {}; if v=='' then t.ticks=nil elseif S.Number(n) then t.ticks=S.Clamp(S.Round(n),1,10) end; if next(t) then S.overrides.ranks[r.spell.id]=t else S.overrides.ranks[r.spell.id]=nil end; local cc=S.Context(); refresh(); U:Details(S.Calculate(r.spell,cc,r.targets,r.condition),cc) end); y=y+29 end

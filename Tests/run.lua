@@ -121,6 +121,39 @@ SlashCmdList={}; function IsLoggedIn() return false end
 load('UI/Widgets.lua'); load('UI/Main.lua'); load('Core/Events.lua'); local ev=frames[#frames]; ev.scripts.OnEvent(ev,'ADDON_LOADED','SaritusHealCraft')
 local sortButton=S.W.NewButton(UIParent); S.W.SortIndicator(sortButton,true); ok(sortButton.sortBars[1]:IsShown() and sortButton.sortBars[1]:GetWidth()==8); S.W.SortIndicator(sortButton,false); ok(sortButton.sortBars[1]:GetWidth()==2); S.W.ButtonState(sortButton,'Other',function() end,false); ok(not sortButton.sortBars[1]:IsShown())
 S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'render '..tab) end
+-- UI cleanup: filters remain on Spells, exports are consolidated, hover is name-only.
+local function visibleText(pool,kind)
+  local found={}
+  for _,widget in ipairs(pool.items[kind] or {}) do
+    if widget:IsShown() and widget.label then found[widget.label:GetText()]=widget end
+  end
+  return found
+end
+S.UI.tab='Settings'; S.UI:Render(true)
+local texts=visibleText(S.UI.pool,'text'); local buttons=visibleText(S.UI.pool,'button')
+for _,name in ipairs({'Highest ranks only','Hide unlearned spells','Group spell families','Hide dominated ranks','Include live buffs','Show activated-condition rows'}) do ok(not texts[name],'no duplicate setting: '..name) end
+ok(texts['Show minimap launcher'] and texts['Window scale (0.7–1.3)'],'global display settings retained')
+ok(buttons['Copy diagnostics'] and buttons['Copy all spell data'] and not buttons['Copy visible spell data'],'consolidated exports')
+buttons['Copy all spell data'].scripts.OnClick(); ok(S.UI.copyFrame:IsShown()); local exported=S.UI.copyFrame.edit:GetText(); ok(exported:find('Greater Heal',1,true) and exported:find('Prayer of Healing',1,true),'all-view export retained'); S.UI.copyFrame:Hide()
+S.UI.tab='Spells'; S.UI:Render(true); buttons=visibleText(S.UI.pool,'button')
+for _,name in ipairs({'Highest ranks','Hide unlearned','Group spells','Hide dominated','Include buffs','Activated conditions'}) do ok(buttons['[x] '..name] or buttons['[ ] '..name],'local control: '..name) end
+S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
+local hoverCount=0
+for _,dot in ipairs(S.UI.pool.items.dot or {}) do
+  if dot:IsShown() then
+    hoverCount=hoverCount+1
+    dot.scripts.OnEnter(dot)
+    local value=GameTooltip:GetText()
+    ok(value:match(' R%d+') and not value:find('HPS',1,true) and not value:find('HPM',1,true) and not value:find('\n',1,true),'spell-name-only chart hover')
+    ok(not (S.UI.details and S.UI.details:IsShown()),'hover does not open details')
+    dot.scripts.OnLeave(dot); ok(not GameTooltip:IsShown(),'hover clears')
+  end
+end
+ok(hoverCount>0,'chart hover tested')
+-- Confirm clicking still opens details, independently of hover.
+for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then dot.scripts.OnClick(); ok(S.UI.details:IsShown()); S.UI.details:Hide(); break end end
+local oldContext=S.Context; S.Context=function() local c=oldContext(); c.warnings={}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='','no boilerplate footer'); S.Context=oldContext
+S.Context=function() local c=oldContext(); c.warnings={'Useful warning'}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='Useful warning','actual warnings retained'); S.Context=oldContext
 S.UI.tab='Analysis'; S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
 ctx=S.Context(); S.UI:Details(S.Calculate(g,ctx),ctx); ok(S.UI.details:IsShown()); S.UI:CopyText(S.DiagnosticText(ctx),'Test'); ok(S.UI.copyFrame:IsShown())
 combat=true; ev.scripts.OnEvent(ev,'PLAYER_REGEN_DISABLED'); ok(not S.UI.frame:IsShown()); S.UI:Toggle(); ok(not S.UI.frame:IsShown()); combat=false; ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED'); ok(not S.UI.frame:IsShown())

@@ -16,7 +16,7 @@ local function getRows(c)
   local q=S.Copy(S.db); q.search=U.search
   return S.Sort(S.Filter(r,q),q),r
 end
-local function report(c) return #c.warnings>0 and c.warnings[1] or 'Out of combat • potential healing, full utilization • estimates, not combat observations' end
+local function report(c) return #c.warnings>0 and c.warnings[1] or '' end
 function U:Create()
   if self.frame then return end
   local f=CreateFrame('Frame','SaritusHealCraftWindow',UIParent,'BackdropTemplate'); self.frame=f; W.Paint(f,C.bg); f:SetSize(S.db.width,S.db.height); f:SetScale(S.db.scale); f:SetFrameStrata('DIALOG'); f:SetClampedToScreen(true); f:SetMovable(true); f:SetResizable(true); if f.SetResizeBounds then f:SetResizeBounds(780,510,1500,1000) end
@@ -109,9 +109,9 @@ function U:Analysis(c,w)
     for i=0,4 do local yy=gy+gh-gh*i/4; W.Rect(p,gx,yy,gw,1,C.edge); text(p,0,yy-8,46,16,F(my*i/4),C.muted,10,'RIGHT') end
     local function point(r) return gx+gw*r.hpm/mx,gy+gh-gh*r.hps/my end
     for i=2,#f do local x1,y1=point(f[i-1]); local x2,y2=point(f[i]); W.Segment(p,x1,y1,x2,y2,C.accent,2) end
-    for _,r in ipairs(good) do local a,b=point(r); W.Dot(p,a,b,dom[r.id] and 6 or 9,dom[r.id] and C.muted or C.accent,label(r)..'\nHPS '..F(r.hps)..' | HPM '..F(r.hpm,2),function() U:Details(r,c) end) end
+    for _,r in ipairs(good) do local a,b=point(r); W.Dot(p,a,b,dom[r.id] and 6 or 9,dom[r.id] and C.muted or C.accent,label(r),function() U:Details(r,c) end) end
     text(p,0,top,w,16,'HPS',C.muted,10); text(p,gx,gy+gh+20,gw,20,'Healing per mana (HPM)',C.muted,11,'CENTER'); y=gy+gh+47
-    y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Includes raw potential, not urgency, overhealing, cooldowns or actual target availability. Hover a point or click for details.')
+    y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Hover for spell name; click for details.')
     y=section(p,y,w,'Performance leaders'); for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do if a[2] then text(p,0,y,160,24,a[1],C.muted); text(p,170,y,w-360,24,label(a[2]),C.accent,13); text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT'); y=y+26 end end
     for _,a in ipairs(cats) do local cat=a[2]; if cat then local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,cat:upper()..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end end
     return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
@@ -170,7 +170,7 @@ function U:Character(c,w)
 end
 function U:Settings(c,w)
   local p=self.pool; local y=section(p,0,w,'Display preferences')
-  local opts={{'includeBuffs','Include live buffs'}, {'hideUnlearned','Hide unlearned spells'}, {'highest','Highest ranks only'}, {'grouped','Group spell families'}, {'hideDominated','Hide dominated ranks'}, {'conditional','Show activated-condition rows'}, {'minimap','Show minimap launcher'}}
+  local opts={{'minimap','Show minimap launcher'}}
   for _,a in ipairs(opts) do local k=a[1]; text(p,0,y,w-110,26,a[2]); W.Button(p,w-100,y,100,25,S.db[k] and 'On' or 'Off',function() S.db[k]=not S.db[k]; if k=='minimap' and S.minimap then S.minimap:SetShown(S.db.minimap) end; refresh() end,S.db[k]); y=y+30 end
   text(p,0,y,w-110,25,'Window scale (0.7–1.3)'); W.Edit(p,w-100,y,100,25,S.db.scale,function(v) local n=tonumber(v); if S.Number(n) then S.db.scale=S.Clamp(n,.7,1.3); U.frame:SetScale(S.db.scale); refresh() end end); y=y+32
   W.Button(p,0,y,140,25,'Reset window',function() U.frame:ClearAllPoints(); U.frame:SetPoint('CENTER'); U.frame:SetSize(930,650); U.frame:SetScale(1); S.db.width=930;S.db.height=650;S.db.scale=1;S.db.point='CENTER';S.db.relativePoint='CENTER';S.db.x=0;S.db.y=0;refresh() end); y=y+38
@@ -179,8 +179,8 @@ function U:Settings(c,w)
   y=section(p,y,w,'Diagnostics and exports')
   text(p,0,y,w,23,'Client build: '..tostring(c.build)..' | Data: '..S.dataBuild,C.muted,11); y=y+26
   for _,v in ipairs(c.warnings) do y=note(p,y,w,v,C.warn) end
-  W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,180,27,'Copy visible spell data',function() U:CopyText(S.ExportSpells(c,getRows(c)),'Visible spell data (TSV)') end); W.Button(p,372,y,190,27,'Copy all spell data',function() local all={}; for _,view in ipairs({'single','multi'}) do for _,r in ipairs(S.Rows(c,view)) do all[#all+1]=r end end; U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
-  return note(p,y,w,'No networking, no action-bar changes, no combat tracking. Open with /shc. Temporary character simulations reset when reloading or logging in. Display preferences are saved.')
+  W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,190,27,'Copy all spell data',function() local all={}; for _,view in ipairs({'single','multi'}) do for _,r in ipairs(S.Rows(c,view)) do all[#all+1]=r end end; U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
+  return y
 end
 function U:Modal(which,title,width,height)
   local f=self[which]

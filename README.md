@@ -81,7 +81,7 @@ Renew includes full-duration healing, per-tick healing and delivery HPS. Penance
 
 ### HPS vs HPM
 
-The scatter plot compares eligible, normally available paid spell ranks. The horizontal axis is HPM; the vertical axis is HPS. Teal points are on the efficiency frontier: no other compared rank is at least as good in both metrics and strictly better in one. Gray points are dominated. Hover a point to see its identity and metrics, or click it to open the spell details.
+The scatter plot compares eligible, normally available paid spell ranks. The horizontal axis is HPM; the vertical axis is HPS. Teal points are on the efficiency frontier: no other compared rank is at least as good in both metrics and strictly better in one. Gray points are dominated. Hover a point to see its spell name and rank (and target count where applicable). Click it to open the spell details.
 
 Use the category buttons to compare similar effects. A short cast, a smaller heal or a shield can be useful even when it is mathematically dominated by a different kind of heal. Free, long-cooldown emergency, conditional and unlearned rows do not compete for normal performance leaders. Healing Stream Totem is compared separately in the Totem category: its five-minute potential is not equivalent to a burst heal.
 
@@ -109,10 +109,10 @@ Use **Reset overrides** to restore the detected character. Overrides do not chan
 
 ## Settings
 
-- Display preferences: filters, grouped ranks, window scale and minimap launcher visibility. Use **Reset window** if the window becomes difficult to locate or resize.
+- Display preferences: window scale and minimap launcher visibility. Spell filters are available directly in the Spells tab; buff and activated-condition toggles are available in Spells and Analysis. Use **Reset window** if the window becomes difficult to locate or resize.
 - Supported set mana-return effects are included automatically in net cost and HPM. Random returns are averages, not guaranteed refunds. The detail panel shows the initial mana cost and expected return separately.
 - **Show activated-condition rows:** Compare normal results with additional conditions selected below, such as Renewed Hope on a target with Weakened Soul, Power Infusion or Litany of Light, or a Riptide-primed Chain Heal and Nature's Swiftness. Only your class's conditions are shown. Enabled conditions are evaluated together, so select only those relevant to your comparison.
-- **Diagnostics and exports:** Copy character information, the visible spell table or all spell data. The tables use tab-separated values suitable for pasting into a spreadsheet. You can also copy a single rank's calculation from its detail window. Use Ctrl+A and Ctrl+C (Cmd+A and Cmd+C on Mac) in the copy window.
+- **Diagnostics and exports:** Copy character diagnostics or all spell data (both single-target and multi-target views, regardless of filters). The tables use tab-separated values suitable for pasting into a spreadsheet. You can also copy a single rank's calculation from its detail window. Use Ctrl+A and Ctrl+C (Cmd+A and Cmd+C on Mac) in the copy window.
 
 Window preferences and filters are saved locally by WoW. Spell mechanics and coefficients are maintained by SHC, not editable in the interface.
 

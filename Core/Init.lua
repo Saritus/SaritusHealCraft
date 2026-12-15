@@ -1,5 +1,4 @@
-local _, S = ...
-S.version = '1.3'
+local addonName, S = ...
 S.interface = 16001
 S.dataBuild = '1.60.1.71139 (mixed extracted and community data)'
 S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, rankGrace = 17, rankFloor = .1, rankDecay = .05, rankPenalty = true, lowPenalty = false, expectedProcs = false, conditional = false, holyCritMode = "auto" }
@@ -17,6 +16,19 @@ function S.Safe(f,...)
   if issecretvalue and issecretvalue(a) then return nil end
   return a,b,c,d,e,fv,g,h,i,j,k,l,m,n,o,p,q
 end
+-- The packager substitutes the Git tag in the TOC, not in this Lua file.
+-- An unpackaged checkout remains usable without a release version.
+function S.ResolveVersion(name)
+  local version = S.Safe(C_AddOns and C_AddOns.GetAddOnMetadata, name, 'Version')
+  if type(version) ~= 'string' or version == '' then
+    version = S.Safe(GetAddOnMetadata, name, 'Version')
+  end
+  if type(version) == 'string' and version:match('^v%d+%.%d+$') then
+    return version
+  end
+  return 'Development'
+end
+S.version = S.ResolveVersion(addonName)
 function S.Num(f,...) local v=S.Safe(f,...); if S.Number(v) then return v end end
 function S.Combat() return InCombatLockdown and InCombatLockdown() end
 function S.Msg(t) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage('|cff76bfa9SHC|r: '..t) end end

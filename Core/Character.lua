@@ -197,7 +197,7 @@ function S.Context()
 end
 function S.DiagnosticText(c)
   if not c then return 'No character snapshot.' end
-  local lines={'SaritusHealCraft v'..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
+  local lines={'SaritusHealCraft '..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
   lines[#lines+1]='Requested buffs: '..tostring(c.settings.includeBuffs)..' | actual snapshot: '..tostring(c.snapshotSource)..' | API cost: '..tostring(c.useAPICost)..' | API cast: '..tostring(c.useAPITiming)

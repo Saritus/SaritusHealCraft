@@ -6,6 +6,24 @@ for _,p in ipairs({'Core/Init.lua','Classes/Priest/Data.lua','Engine/Calculator.
 local function ok(v,msg) n=n+1; assert(v,msg or 'assertion failed') end
 local function near(a,b,msg) ok(math.abs(a-b)<.00001,(msg or 'value')..': '..tostring(a)..' ~= '..tostring(b)) end
 local function spell(key,r) for _,s in ipairs(S.Priest.spells) do if s.key==key and s.rank==r then return s end end error('missing spell') end
+-- Release version comes from addon metadata; untagged sources remain usable.
+local originalModern,originalLegacy=C_AddOns,GetAddOnMetadata
+local tag=string.format('v%d.%d',42,7)
+local function mockVersion(value)
+  C_AddOns={GetAddOnMetadata=function(name,key)
+    assert(name=='SaritusHealCraft' and key=='Version')
+    return value
+  end}
+  local ns={}; assert(loadfile('Core/Init.lua'))('SaritusHealCraft',ns); return ns.version
+end
+ok(mockVersion(tag)==tag,'packaged Git tag is shown as-is')
+ok(mockVersion('@project-version@')=='Development','unpackaged source')
+ok(mockVersion(tag..'.0')=='Development','invalid release format')
+ok(mockVersion(tag..'-abc123')=='Development','untagged package')
+C_AddOns=nil; GetAddOnMetadata=function() return tag end
+local legacy={}; assert(loadfile('Core/Init.lua'))('SaritusHealCraft',legacy); ok(legacy.version==tag,'legacy metadata API')
+C_AddOns,GetAddOnMetadata=originalModern,originalLegacy
+ok(S.version=='Development','offline version fallback')
 S.LoadSettings()
 local c={level=60,race='Dwarf',power=500,crit=20,haste=0,mana=6000,spirit=200,intellect=300,talents={},known={},api={},rankOverrides={},talentOverrides={},settings=S.Copy(S.defaults),conditions={litany=true,hope=true,inner=true},classData=S.Priest,manaProc=0,cooldownReduction=0}
 local ids={}; for _,s in ipairs(S.Priest.spells) do ok(not ids[s.id],'duplicate spell ID'); ids[s.id]=true; ok(s.min<=s.max and s.mana>=0 and s.coefficient>=0 and s.level<=60,'invalid data') end

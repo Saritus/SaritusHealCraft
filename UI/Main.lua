@@ -62,7 +62,7 @@ function U:Render(resetScroll)
 end
 function U:StatStrip(c,w)
   local p=self.pool; local cell=(w-15)/4
-  for i,s in ipairs({{'HEALING POWER','+'..F(c.power)},{'HOLY CRIT',F(c.crit,2)..'%'},{'HASTE',F(c.haste,2)..'%'},{'MANA POOL',F(c.mana)}}) do local x=(i-1)*(cell+5); local r=W.Take(p,'panel'); W.Place(r,p.parent,x,0,cell,54); text(p,x+8,4,cell-16,15,s[1],C.muted,10); text(p,x+8,20,cell-16,29,s[2],C.text,19) end
+  for i,s in ipairs({{'HEALING POWER','+'..F(c.power)},{(c.classData.critLabel or 'Holy'):upper()..' CRIT',F(c.crit,2)..'%'},{'HASTE',F(c.haste,2)..'%'},{'MANA POOL',F(c.mana)}}) do local x=(i-1)*(cell+5); local r=W.Take(p,'panel'); W.Place(r,p.parent,x,0,cell,54); text(p,x+8,4,cell-16,15,s[1],C.muted,10); text(p,x+8,20,cell-16,29,s[2],C.text,19) end
   return 63
 end
 function U:ViewControls(w,y)
@@ -89,19 +89,20 @@ function U:Spells(c,w)
     f:SetScript('OnClick',function() U:Details(r,c) end); y=y+25
   end
   if #rows==0 then text(p,0,y,w,50,'No matching spells. Disable filters or clear search.',C.warn,13,'CENTER'); y=y+50 end
-  y=y+8; y=note(p,y,w,'Average = expected total including crits; [A] = absorption, [+self] = Holy Binding. HPS = potential per occupied cast second; Mana and HPM use net expected cost. * = conditional or refund/proc. Gray = unlearned. Click a row for details.');
+  y=y+8; y=note(p,y,w,'Average = expected total including crits; [A] = absorption, [+self] = self-healing. HPS = potential per occupied cast second; Mana and HPM use net expected cost. * = conditional or refund/proc. Gray = unlearned. Click a row for details.'..(c.class=='SHAMAN' and ' Totems use full duration; see delivery HPS and separate Totem analysis.' or ''));
   text(p,0,y,w,20,string.format('%d rows • %d before filters • zero-cost and unlearned spells are excluded from performance leaders',#rows,#all),C.muted,11); return y+24
 end
 function U:Analysis(c,w)
   local p=self.pool; local y=self:StatStrip(c,w); y=self:ViewControls(w,y)
   W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); y=y+35
-  if S.db.view=='multi' and self.category~='multi' then self.category=nil elseif S.db.view=='single' and self.category=='multi' then self.category=nil end
-  local rows=S.Rows(c,S.db.view); local good={}; for _,r in ipairs(rows) do if r.standard and (not self.category or r.category==self.category) then good[#good+1]=r end end
+  local cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'}} or {{'All',nil},{'Multi','multi'}}
+  if c.class=='SHAMAN' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
+  local valid=false; for _,a in ipairs(cats) do if a[2]==self.category then valid=true end end; if not valid then self.category=nil end
+  local rows=S.Rows(c,S.db.view); local good={}; for _,r in ipairs(rows) do if r.standard and (self.category and r.category==self.category or not self.category and not r.separate) then good[#good+1]=r end end
   if S.db.graph=='frontier' then
-    local cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'}} or {{'All',nil},{'Multi','multi'}}
     local x=0; for _,a in ipairs(cats) do local cat=a[2]; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
     local top=y; local gx=52; local gy=y+18; local gw=w-80; local gh=250
-    local f,dom=S.Frontier(good); local h,m,b=S.Leaders(good)
+    local f,dom=S.Frontier(good,self.category); local h,m,b=S.Leaders(good,self.category)
     if not h then return note(p,y,w,'No eligible paid spells in this category. Try another category.',C.warn) end
     local mx=math.max(1,math.ceil(m.hpm*1.1)); local my=math.max(100,math.ceil(h.hps*1.1/100)*100)
     for i=0,5 do local xx=gx+gw*i/5; W.Rect(p,xx,gy,1,gh,C.edge); text(p,xx-25,gy+gh+4,50,16,F(mx*i/5,1),C.muted,10,'CENTER') end
@@ -112,7 +113,7 @@ function U:Analysis(c,w)
     text(p,0,top,w,16,'HPS',C.muted,10); text(p,gx,gy+gh+20,gw,20,'Healing per mana (HPM)',C.muted,11,'CENTER'); y=gy+gh+47
     y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Includes raw potential, not urgency, overhealing, cooldowns or actual target availability. Hover a point or click for details.')
     y=section(p,y,w,'Performance leaders'); for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do if a[2] then text(p,0,y,160,24,a[1],C.muted); text(p,170,y,w-360,24,label(a[2]),C.accent,13); text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT'); y=y+26 end end
-    for _,cat in ipairs(S.db.view=='single' and {'direct','hot','channel','absorb'} or {'multi'}) do local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,cat:upper()..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end
+    for _,a in ipairs(cats) do local cat=a[2]; if cat then local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,cat:upper()..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end end
     return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
   end
   local families={}; local seen={}; for _,r in ipairs(rows) do if r.standard and not seen[r.spell.key] then seen[r.spell.key]=true; families[#families+1]={r.spell.key,r.localized or S.SpellName(r.spell.id,r.name)} end end
@@ -139,7 +140,7 @@ function U:Character(c,w)
   boolBtn(p,0,y,170,'Include buffs','includeBuffs'); W.Button(p,176,y,200,25,'Capture unbuffed baseline',function() S.CaptureBaseline(); refresh() end); W.Button(p,382,y,140,25,'Reset overrides',resetOverrides); y=y+34
   y=note(p,y,w,'For a true unbuffed baseline, remove temporary stat buffs and click Capture. Baseline is valid only for the same equipment, talents and level. Overrides are absolute effective values; blank + Enter restores automatic data.')
   y=section(p,y,w,'Statistics'); text(p,0,y,w*.40,22,'Statistic',C.muted,11); text(p,w*.40,y,w*.18,22,'Detected',C.muted,11,'RIGHT'); text(p,w*.61,y,w*.17,22,'Effective',C.muted,11,'RIGHT'); text(p,w*.80,y,w*.20,22,'Override',C.muted,11,'CENTER'); y=y+23
-  for _,a in ipairs({{'level','Level',1,60,0},{'power','Healing power',0,5000,1},{'crit','Holy crit (%) — API / effective',0,100,2},{'haste','Haste (%)',0,200,2},{'spirit','Spirit',0,3000,0},{'intellect','Intellect',0,3000,0},{'mana','Maximum mana',0,100000,0}}) do
+  for _,a in ipairs({{'level','Level',1,60,0},{'power','Healing power',0,5000,1},{'crit',(c.classData.critLabel or 'Holy')..' crit (%) — API / effective',0,100,2},{'haste','Haste (%)',0,200,2},{'spirit','Spirit',0,3000,0},{'intellect','Intellect',0,3000,0},{'mana','Maximum mana',0,100000,0}}) do
     local k=a[1]; text(p,0,y,w*.4,26,a[2]); text(p,w*.40,y,w*.18,26,F(live[k],a[5]),C.muted,12,'RIGHT'); text(p,w*.61,y,w*.17,26,F(c[k],a[5]),S.overrides.stats[k]~=nil and C.warn or C.text,12,'RIGHT')
     W.Edit(p,w*.81,y+1,w*.19,24,S.overrides.stats[k]~=nil and S.overrides.stats[k] or '',function(v) local n=tonumber(v); if v=='' then S.overrides.stats[k]=nil elseif S.Number(n) then S.overrides.stats[k]=S.Clamp(n,a[3],a[4]); if k=='level' then S.overrides.stats[k]=S.Round(S.overrides.stats[k]) end else S.Msg('Enter a number or leave blank.') end; refresh() end,'Enter absolute override; empty restores live value.'); y=y+30
   end
@@ -174,7 +175,7 @@ function U:Settings(c,w)
   text(p,0,y,w-110,25,'Window scale (0.7–1.3)'); W.Edit(p,w-100,y,100,25,S.db.scale,function(v) local n=tonumber(v); if S.Number(n) then S.db.scale=S.Clamp(n,.7,1.3); U.frame:SetScale(S.db.scale); refresh() end end); y=y+32
   W.Button(p,0,y,140,25,'Reset window',function() U.frame:ClearAllPoints(); U.frame:SetPoint('CENTER'); U.frame:SetSize(930,650); U.frame:SetScale(1); S.db.width=930;S.db.height=650;S.db.scale=1;S.db.point='CENTER';S.db.relativePoint='CENTER';S.db.x=0;S.db.y=0;refresh() end); y=y+38
   y=section(p,y,w,'Hypothetical conditions'); y=note(p,y,w,'Enable individual conditions to evaluate a separate activated result. If several are enabled they are evaluated together; toggle off any that are not applicable. They do not affect the baseline performance leaders.')
-  for _,a in ipairs({{'litany','Litany of Light: different previous heal'}, {'hope','Renewed Hope: Weakened Soul target'}, {'infusion','Power Infusion: active'}, {'inner','Inner Focus: next cast free'}, {'nova','Searing Light: free Holy Nova proc'}, {'redemption','Spirit of Redemption: free spell'}}) do local k=a[1]; text(p,0,y,w-110,25,a[2]); W.Button(p,w-100,y,100,25,S.conditions[k] and 'On' or 'Off',function() S.conditions[k]=not S.conditions[k]; refresh() end,S.conditions[k]); y=y+29 end
+  for _,a in ipairs(c.classData.conditions or {{'litany','Litany of Light: different previous heal'}, {'hope','Renewed Hope: Weakened Soul target'}, {'infusion','Power Infusion: active'}, {'inner','Inner Focus: next cast free'}, {'nova','Searing Light: free Holy Nova proc'}, {'redemption','Spirit of Redemption: free spell'}}) do local k=a[1]; text(p,0,y,w-110,25,a[2]); W.Button(p,w-100,y,100,25,S.conditions[k] and 'On' or 'Off',function() S.conditions[k]=not S.conditions[k]; refresh() end,S.conditions[k]); y=y+29 end
   y=section(p,y,w,'Diagnostics and exports')
   text(p,0,y,w,23,'Client build: '..tostring(c.build)..' | Data: '..S.dataBuild,C.muted,11); y=y+26
   for _,v in ipairs(c.warnings) do y=note(p,y,w,v,C.warn) end
@@ -209,12 +210,14 @@ function U:Details(r,c)
   local function line(a,b,col) text(p,0,y,w*.60,24,a,C.muted,12); text(p,w*.60,y,w*.40,24,b,col or C.text,12,'RIGHT'); y=y+25 end
   line('Availability',r.eligible and 'Learned / available' or 'Hypothetical',r.eligible and C.accent or C.warn); line('Effect type',r.spell.kind); line('Spell ID / learned at level',r.spell.id..' / '..r.spell.level)
   y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.binding>0 then line('Holy Binding self-healing',F(r.binding,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
-  if r.manaGain then line('Mana gained (estimated)',F(r.manaGain)); line('Health sacrificed',F(r.healthCost)) end
+  if r.manaGain then line('Mana gained (estimated)',F(r.manaGain)); if r.healthCost then line('Health sacrificed',F(r.healthCost)) end; if r.resourceTick then line('Mana per pulse / charge',F(r.resourceTick,2)) end; if r.partyMana then line('Maximum party mana (gross)',F(r.partyMana,2)) end end
+  for i,v in ipairs(r.jumpHeals or {}) do line('Expected heal: target '..i,F(v,2)) end
+  if r.duration then line('Effect duration',F(r.duration)..'s') end; if r.ticks then line('Pulses / ticks / charges',F(r.ticks)) end
   line('Per event / target expected',F(r.perTarget,2)); if r.tick then line('Expected healing per tick / volley / trigger',F(r.tick,2)) end
   line('HPS (cast / GCD)',F(r.hps,2)); line('HPM (net mana)',F(r.hpm,3)); line('Delivery HPS',r.spell.kind=='bounce' and 'Variable' or F(r.delivery,2)); line('Cooldown HPS',r.cooldown>0 and F(r.cooldownHPS,2) or '—');
   y=section(p,y+4,w,'Healing breakdown'); line('Base mean (with modeled level growth)',F(r.base,2)); line('Level growth added per endpoint',F(r.growth,2)); line(r.spell.kind=='hot' and 'Normal min / max (full duration)' or 'Normal min / max (per event)',F(r.min,2)..' – '..F(r.max,2)); line('Normal healing total, before secondary effects',F(r.normal,2)); line('Healing power',F(c.power,2)); line('Base coefficient',F(r.coefficient*100,3)..'%'); line('Downrank multiplier',F(r.penalty*100,2)..'%'); line('Effective coefficient',F(r.effectiveCoefficient*100,3)..'%'); line('Bonus from healing power per event',F(r.bonus,2)); line('Healing modifier multiplier',F(r.modifier,4)); line('Critical strike chance',F(r.crit*100,2)..'%')
   y=section(p,y+4,w,'Mana and timing'); line('Initial mana cost',F(r.cost,2)); line('Conditional refund',F(r.refund,2)); line('Expected set proc return',F(r.proc,2)); line('Net expected cost',F(r.net,2)); line('Cast / channel time',F(r.cast,3)..'s'); line('Global cooldown',F(r.gcd,3)..'s'); line('Occupied time',F(r.occupied,3)..'s'); line('Cooldown',F(r.cooldown,2)..'s'); line('Mana spent / second',F(r.mps,2)); line('Casts per starting mana pool',F(r.casts)); line('Potential per starting mana pool',F(r.poolHealing,2))
-  y=note(p,y+4,w,'Confidence: '..r.spell.confidence..'. Values are theoretical; no overhealing, interrupted channels or target availability. '..(r.spell.condition or ''),C.warn)
+  y=note(p,y+4,w,'Confidence: '..r.spell.confidence..'. Values are theoretical; no overhealing, interrupted channels or target availability. '..(r.spell.condition or '')..' '..(r.effectNote or ''),C.warn)
   line('Mana cost source',r.costSource); line('Cast time source',r.castSource)
   W.Button(p,0,y,170,25,'Copy calculation',function() U:CopyText(label(r)..'\n'..S.DiagnosticText(c)..'\nRank amount '..r.amount..' cost '..r.cost..' net '..r.net..' cast '..r.cast..' HPS '..r.hps..' HPM '..tostring(r.hpm)..'\nCoefficient '..r.coefficient..' penalty '..r.penalty..' modifier '..r.modifier,'Calculation diagnostics') end); y=y+35
   f.content:SetHeight(math.max(y,f.scroll:GetHeight())); f.scroll:UpdateScrollChildRect(); f.scroll:SetVerticalScroll(0)

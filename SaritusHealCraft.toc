@@ -11,6 +11,8 @@
 ## Category: Combat
 Core\Init.lua
 Classes\Priest\Data.lua
+Classes\Shaman\Data.lua
+Classes\Shaman\Mechanics.lua
 Engine\Calculator.lua
 Engine\Analysis.lua
 Core\Character.lua

@@ -2,7 +2,7 @@
 unpack=unpack or table.unpack
 local S={}; local n=0
 local function load(p) assert(loadfile(p))('SaritusHealCraft',S) end
-for _,p in ipairs({'Core/Init.lua','Classes/Priest/Data.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
+for _,p in ipairs({'Core/Init.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
 local function ok(v,msg) n=n+1; assert(v,msg or 'assertion failed') end
 local function near(a,b,msg) ok(math.abs(a-b)<.00001,(msg or 'value')..': '..tostring(a)..' ~= '..tostring(b)) end
 local function spell(key,r) for _,s in ipairs(S.Priest.spells) do if s.key==key and s.rank==r then return s end end error('missing spell') end
@@ -124,4 +124,48 @@ S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,tab in ipairs({'Spells','Analysis
 S.UI.tab='Analysis'; S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
 ctx=S.Context(); S.UI:Details(S.Calculate(g,ctx),ctx); ok(S.UI.details:IsShown()); S.UI:CopyText(S.DiagnosticText(ctx),'Test'); ok(S.UI.copyFrame:IsShown())
 combat=true; ev.scripts.OnEvent(ev,'PLAYER_REGEN_DISABLED'); ok(not S.UI.frame:IsShown()); S.UI:Toggle(); ok(not S.UI.frame:IsShown()); combat=false; ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED'); ok(not S.UI.frame:IsShown())
+-- Shaman mechanics and actual class dispatch (mocked Forever client).
+local H=S.Shaman
+local function sham(key,r) for _,v in ipairs(H.spells) do if v.key==key and v.rank==r then return v end end error('missing shaman rank') end
+local sh={class='SHAMAN',classData=H,level=60,power=350,crit=20,haste=0,mana=6000,spirit=200,intellect=300,talents={improvedHW=5,tidalFocus=5,tidalMastery=5,healingWay=3,purification=5,restorative=5,totemic=5,riptide=1,tide=1,water=1,swiftness=1},known={},api={},setEffects={},settings=S.Copy(S.defaults),conditions={riptide=true,swiftness=false},talentOverrides={},shamanTuning=false}
+local hw=sham('hw',10); local lhw=sham('lhw',6); local ch=sham('chain',3); local rip=sham('riptide',3); local stream=sham('stream',5); local spring=sham('spring',4); local tide=sham('tide',4); local water=sham('water',1)
+ok(#H.spells==36,'all modeled shaman ranks'); local ids={}; for _,sp in ipairs(H.spells) do ok(not ids[sp.id],'unique spell ID'); ids[sp.id]=true; sh.known[sp.id]=true end
+local hw0=S.Calculate(hw,sh,1,false); near(hw0.heal,(1615+300)*1.10*1.25*1.10); near(hw0.cast,2.5); near(hw0.cost,589); near(hw0.hpm,hw0.heal/hw0.net)
+local ch1=S.Calculate(ch,sh,1,false); local ch2=S.Calculate(ch,sh,2,false); local ch3=S.Calculate(ch,sh,3,false)
+near(ch2.heal,ch1.heal*1.5); near(ch3.heal,ch1.heal*1.75); near(ch3.jumpHeals[2],ch1.heal*.5); near(ch3.jumpHeals[3],ch1.heal*.25); near(S.Calculate(ch,sh,5,false).targets,3); near(ch3.cost,385)
+near(S.Calculate(ch,sh,3,true).heal,ch3.heal*1.25); sh.setEffects.riptideBonus=.25; near(S.Calculate(ch,sh,3,true).heal,ch3.heal*1.50); sh.setEffects={}
+local oldRip=S.Calculate(rip,sh,1,false); near(oldRip.coefficient,.5); near(oldRip.ticks,5); near(oldRip.cooldown,12); near(oldRip.heal,(805+175)*1.1*1.1)
+sh.shamanTuning=true; local newRip=S.Calculate(rip,sh,1,false); near(newRip.coefficient,1.2); near(newRip.ticks,6); near(newRip.cooldown,8); near(newRip.heal,(966+420)*1.1*1.1); near(S.Calculate(hw,sh,1,false).cast,2); near(S.Calculate(hw,sh,1,false).cost,558); near(S.Calculate(ch,sh,3,false).cast,2); near(S.Calculate(ch,sh,3,true).heal,ch3.heal*1.5)
+sh.setEffects={riptideCD=1,chainCast=.5}; near(S.Calculate(rip,sh,1,false).cooldown,7); near(S.Calculate(ch,sh,3,false).cast,1.5); sh.setEffects={}
+sh.conditions.swiftness=true; near(S.Calculate(hw,sh,1,true).cast,0); near(S.Calculate(hw,sh,1,true).occupied,1.5); sh.conditions.swiftness=false
+local st=S.Calculate(stream,sh,5,false); near(st.ticks,150); near(st.duration,300); near(st.tick,(11+.022*350)*1.5); near(st.heal,st.tick*150*5); near(st.delivery,st.heal/300); near(st.cost,60); ok(st.separate and st.standard)
+local sp=S.Calculate(spring,sh,1,false); near(sp.manaGain,10*1.25*150); near(sp.partyMana,sp.manaGain*5); ok(sp.hpm==nil and not sp.standard)
+local mt=S.Calculate(tide,sh,1,false); near(mt.manaGain,290*1.25*4); near(mt.cooldown,300)
+local ws=S.Calculate(water,sh,1,false); near(ws.manaGain,360); sh.relic={waterCharges=1}; near(S.Calculate(water,sh,1,false).manaGain,480); sh.relic={hwCost=.05}; near(S.Calculate(hw,sh,1,false).cost,530); sh.relic={lhwCrit=4}; near(S.Calculate(lhw,sh,1,false).crit,.24); sh.relic={riptideCost=.05}; near(S.Calculate(rip,sh,1,false).cost,197); sh.relic=nil
+local multi=S.Rows(sh,'multi'); local single=S.Rows(sh,'single'); ok(#multi==34 and #single==28,'row counts'); local h,m=S.Leaders(multi); ok(h and h.spell.key=='chain' and m.spell.key=='chain'); h,m=S.Leaders(multi,'totem'); ok(h.spell.key=='stream' and m.spell.key=='stream'); local f=S.Frontier(multi,'totem'); ok(#f>0); local f2=S.Frontier(multi); for _,v in ipairs(f2) do ok(v.spell.key=='chain') end
+sh.settings.conditional=true; local has=false; for _,v in ipairs(S.Rows(sh,'multi')) do if v.condition and v.spell.key=='chain' then has=true end end; ok(has); sh.settings.conditional=false
+local ranks,breaks=S.Breakpoints(sh,'hw',1000); ok(#ranks==10 and #breaks>0); ok(S.ExportSpells(sh,multi):find('Jump 3',1,true))
+sh.api={[hw.id]={cost=558,cast=2}}; local tuning,src=H.DetectTuning(sh); ok(tuning and src:find('Live')); sh.api[hw.id]={cost=589,cast=2.5}; tuning=H.DetectTuning(sh); ok(not tuning); sh.api={}; ok(not H.DetectTuning(sh))
+sh.api[hw.id]={cost=555,cast=2.1}; sh.useAPICost=true; sh.useAPITiming=true; local actual=S.Calculate(hw,sh,1,false); near(actual.cost,555); near(actual.cast,2.1); ok(actual.costSource=='client' and actual.castSource=='client')
+-- Live scanner switches by UnitClass and scans the Nature school, set/relic IDs and trait IDs.
+local oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef=UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo
+function UnitClass() return 'Shaman','SHAMAN' end
+function GetSpellCritChance(school) return school==4 and 12 or 8 end
+C_SpellBook.IsSpellKnown=function(id) return ids[id]==true end
+C_Traits.GetTreeNodes=function() return {593,594,129404,613,129384,590} end
+C_Traits.GetNodeInfo=function(_,id) return {activeRank=(id==129404 and 2 or (id==129384 or id==590) and 1 or 5),activeEntry={entryID=id}} end
+C_Traits.GetEntryInfo=function(_,id) return {definitionID=id} end
+C_Traits.GetDefinitionInfo=function(id) return {spellID=id} end
+GetInventoryItemID=function(_,slot) if slot==18 then return 23200 elseif slot<=5 then return 16665+slot end end
+GetInventoryItemLink=function(_,slot) local id=GetInventoryItemID('player',slot); if id then return 'item:'..id end end
+C_Item.GetItemInfo=function() return 'Shaman item' end
+C_Spell.GetSpellPowerCost=function(id) local mana; for _,sp in ipairs(H.spells) do if sp.id==id then mana=sp.mana*(sp.totem and 1 or .9) end end; return {{type=0,cost=mana}} end
+C_Spell.GetSpellInfo=function(id) return {castTime=id==hw.id and 3000 or 0} end
+S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='SHAMAN' and live.classData==H and live.talents.tidalFocus==5 and live.talents.tidalMastery==5); near(live.crit,12); ok(live.sets.elements==5 and live.relic.waterCharges==1); ok(S.overrides.stats.power==nil and S.baseline.class=='SHAMAN'); ctx=S.Context(); near(ctx.crit,17); near(ctx.power,500); ok(ctx.shamanTuning); ok(S.DiagnosticText(ctx):find('Raw client Nature crit:',1,true)); near(S.Calculate(water,ctx,1,false).manaGain,480)
+S.overrides.talents.thundering=0; ctx=S.Context(); near(ctx.crit,12); S.overrides.talents.thundering=nil
+S.overrides.stats.intellect=354; ctx=S.Context(); near(ctx.crit,18); near(ctx.power,516.2); S.overrides.stats.intellect=nil
+S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.view=view; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'shaman render '..view..' '..tab) end end
+S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='totem'; S.UI:Render(); ok(not S.UI.rendering); S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering); S.UI:Details(S.Calculate(ch,S.Context(),3,false),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(water,S.Context(),1,false),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
+UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo=oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef
+S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='PRIEST' and live.classData==S.Priest and S.overrides.stats.power==nil and S.baseline.class=='PRIEST'); ok(S.Rows(S.Context(),'single')[1].spell.class~='SHAMAN')
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

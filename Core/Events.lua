@@ -1,6 +1,6 @@
 local addon,S=...
 local events=CreateFrame('Frame')
-S.conditions={litany=true,hope=true,infusion=false,inner=false,nova=false,redemption=false}
+S.conditions={litany=true,hope=true,infusion=false,inner=false,nova=false,redemption=false,riptide=true,swiftness=false}
 local function minimap()
   local _,class=UnitClass('player'); if not Minimap or not S.classes[class] then return end
   local b=CreateFrame('Button','SaritusHealCraftMinimapButton',Minimap); S.minimap=b; b:SetSize(30,30); b:SetFrameStrata('MEDIUM'); b:SetFrameLevel(8)

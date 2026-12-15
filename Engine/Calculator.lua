@@ -8,6 +8,7 @@ function S.Downrank(level,learn)
   return math.max(.1,1-.05*math.max(0,level-learn-17))
 end
 function S.Calculate(s,c,targets,condition)
+  if s.class=="SHAMAN" then return S.Shaman.Calculate(s,c,targets,condition) end
   targets=targets or 1; condition=condition or false
   local t=c.talents; local q=c.settings
   local lvl=math.max(c.level,s.level)
@@ -92,6 +93,7 @@ function S.Calculate(s,c,targets,condition)
   return r
 end
 function S.Rows(c,view)
+  if c.class=="SHAMAN" or c.classData==S.Shaman then return S.Shaman.Rows(c,view) end
   local rows={}; local data=c.classData.spells
   local function add(s,n)
     local r=S.Calculate(s,c,n,false); rows[#rows+1]=r
@@ -113,9 +115,9 @@ end
 -- Complete diagnostic export: both views can be exported independently of filters.
 function S.ExportSpells(c,rows)
   local F=S.Fmt
-  local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier\tNormal min (full HoT or event)\tNormal max (full HoT or event)\tNormal total before secondary effects\tEffective crit pct\tTick expected\tEffective coefficient\tMana proc expected\tMana gained\tHealth sacrificed'}
+  local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier\tNormal min (full HoT or event)\tNormal max (full HoT or event)\tNormal total before secondary effects\tEffective crit pct\tTick expected\tEffective coefficient\tMana proc expected\tMana gained\tHealth sacrificed\tJump 1\tJump 2\tJump 3\tDuration\tTicks\tMana per pulse\tParty mana maximum'}
   for _,r in ipairs(rows) do
-    out[#out+1]=table.concat({r.name,r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),r.costSource,r.castSource,F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5),F(r.min,2),F(r.max,2),F(r.normal,2),F(r.crit*100,4),F(r.tick,2),F(r.effectiveCoefficient,5),F(r.proc,2),F(r.manaGain,2),F(r.healthCost,2)},'\t')
+    out[#out+1]=table.concat({r.name,r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),r.costSource,r.castSource,F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5),F(r.min,2),F(r.max,2),F(r.normal,2),F(r.crit*100,4),F(r.tick,2),F(r.effectiveCoefficient,5),F(r.proc,2),F(r.manaGain,2),F(r.healthCost,2),F((r.jumpHeals or {})[1],2),F((r.jumpHeals or {})[2],2),F((r.jumpHeals or {})[3],2),F(r.duration,2),F(r.ticks),F(r.resourceTick,2),F(r.partyMana,2)},'\t')
   end
   return table.concat(out,'\n')
 end

@@ -14,6 +14,7 @@ local function known(id)
 end
 local traitIDs={aegis=130569,binding=130585,litany=130584,penance=130563,mending=130580,hope=130564,soul=130568,improved=408,nova=442}
 local function scanTalents(c)
+  local traitIDs=c.classData.traitIDs or traitIDs
   local P=c.classData; local result,seen,details={},{},{}
   local byID,byName={},{}
   for _,t in ipairs(P.talents) do
@@ -69,17 +70,18 @@ local function scanEquipment(c)
       local name,_,_,_,_,_,_,_,_,_,_,_,_,_,_,setID=safe(C_Item and C_Item.GetItemInfo,link or id)
       local key=bySet[setID] or byItem[id]
       if key then c.sets[key]=c.sets[key]+1 end
+      if slot==18 and c.classData.relics then c.relic=c.classData.relics[id]; c.relicID=id end
       c.equipment[#c.equipment+1]={slot=slot,id=id,link=link,name=name,set=setID}
       if not name and C_Item and C_Item.RequestLoadItemDataByID then safe(C_Item.RequestLoadItemDataByID,id) end
     end
     fingerprint[#fingerprint+1]=link or tostring(id or 0)
   end
   for _,t in ipairs(c.classData.talents) do fingerprint[#fingerprint+1]=t[1]..'='..c.talents[t[1]] end
-  c.fingerprint=table.concat(fingerprint,'|')..':'..c.level..':'..tostring(c.configID)
+  c.fingerprint=table.concat(fingerprint,'|')..':'..c.class..':'..tostring(c.race)..':'..c.level..':'..tostring(c.configID)
 end
 -- Helpful auras can include harmless effects, so no attempt is made to subtract unknown aura stats.
 local function scanAuras(c)
-  c.auras={}; c.infusion=false; c.liveFreeCast=false
+  c.auras={}; c.infusion=false; c.liveFreeCast=false; c.liveInstantCast=false
   local a=C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
   if type(a)~='function' then c.auraUnavailable=true; warn(c,'Aura API unavailable; capture an unbuffed baseline manually.'); return end
   for i=1,80 do
@@ -89,6 +91,7 @@ local function scanAuras(c)
       local name=v.name or ('Aura '..tostring(id))
       c.auras[#c.auras+1]={id=id,name=name,duration=v.duration or 0}
       if id==10060 then c.infusion=true end
+      if id==16188 and c.class=='SHAMAN' then c.liveInstantCast=true end
       if id==14751 or name=='Inner Focus' then c.liveFreeCast=true end
     end
   end
@@ -113,14 +116,19 @@ function S.DetectDisciplineTuning(c)
   if type(desc)=='string' and desc:find('60%s*%%') then return true,'Soul Warding client description' end
   return false,'No new tuning signal; using pre-maintenance rules' 
 end
+local setEffects
 function S.Scan()
   if S.Combat() then return nil,'In combat' end
   local _,class=safe(UnitClass,'player'); local _,race=safe(UnitRace,'player')
   local data=S.classes[class]
   if not data then return nil,'No healing data available for this class.' end
+  if S.live and S.live.class~=class then
+    S.baseline=nil; S.overrides={stats={},talents={},sets={}}
+    if S.UI then S.UI.category=nil; S.UI.breakFamily=nil; S.UI.search='' end
+  end
   local c={class=class,classData=data,race=race,level=num(UnitLevel,'player') or 60,warnings={},known={},api={}}
   local _,build,_,toc=safe(GetBuildInfo); c.build=build; c.toc=toc; if toc and toc~=S.interface then warn(c,'Client interface differs from SHC data target (16001). Verify spell mechanics before relying on rankings.') end
-  c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,2); c.critSchools={}
+  c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,data.critSchool or 2); c.critSchools={}
   for school=2,7 do c.critSchools[school]=num(GetSpellCritChance,school) end
   c.haste=num(UnitSpellHaste,'player') or num(GetHaste)
   c.spirit=stat(5); c.intellect=stat(4); c.mana=num(UnitPowerMax,'player',0)
@@ -139,8 +147,9 @@ function S.Scan()
       c.api[s.id]={cost=cost,cast=cast}
     end
   end
-  c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c)
-  c.fingerprint=c.fingerprint..':tuning='..tostring(c.disciplineTuning)
+  c.setEffects=setEffects(data,c.sets)
+  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) else c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) end
+  c.fingerprint=c.fingerprint..':tuning='..tostring(class=='SHAMAN' and c.shamanTuning or c.disciplineTuning)
   if #c.auras==0 and not c.auraUnavailable then S.baseline=S.Copy(c); S.baseline.classData=data end
   S.live=c; return c
 end
@@ -149,8 +158,9 @@ function S.CaptureBaseline()
   S.baseline=S.Copy(c); S.baseline.classData=c.classData
   S.baseline.manual=true; S.Msg('Baseline captured. Verify that unwanted buffs were removed first.')
 end
-local function setEffects(data,counts,overrides)
+setEffects=function(data,counts,overrides)
   local totals={hp=0,spirit=0,mp5=0,proc=0,cooldown=0}
+  for _,k in ipairs(data.setKeys or {}) do totals[k]=0 end
   for _,s in ipairs(data.sets) do for _,b in ipairs(s.bonuses) do
     local active=(counts[s.key] or 0)>=b[1]
     local ov=overrides and overrides[s.key..':'..b[1]]
@@ -185,19 +195,28 @@ function S.Context()
   c.warnings=S.Copy(live.warnings)
   if not q.includeBuffs then
     if not baselineValid then warn(c,'Unbuffed baseline unavailable for this gear/talent configuration. Showing live stats; remove buffs then capture baseline.')
-    else c.infusion=false; c.liveFreeCast=false; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
+    else c.infusion=false; c.liveFreeCast=false; c.liveInstantCast=false; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
   end
   for k,v in pairs(o.talents) do c.talents[k]=v end
   local old=setEffects(c.classData,b.sets); local new=setEffects(c.classData,b.sets,o.sets)
   c.spirit=b.spirit+new.spirit-old.spirit
   for k,v in pairs(o.stats) do if k~='power' and k~='crit' and k~='mana' then c[k]=v end end
   -- Work from reported effective stats. Only apply the CHANGE in derived bonuses.
+  if c.class=='SHAMAN' then
+    local oldMental=1+.02*(b.talents.ancestralKnowledge or 0); local newMental=1+.02*(c.talents.ancestralKnowledge or 0)
+    if o.stats.intellect==nil then c.intellect=b.intellect/oldMental*newMental end
+    c.power=b.power+new.hp-old.hp+.15*(c.intellect*(c.talents.mentalQuickness or 0)-b.intellect*(b.talents.mentalQuickness or 0))
+    -- Tidal Mastery is healing-specific, not a generic Nature-school crit aura.
+    c.rawCrit=b.crit; c.holyCritDelta=c.talents.tidalMastery or 0; c.holyCritResolved='separate'; c.holyCritReason='Tidal Mastery (healing-specific)'
+    c.crit=b.crit+c.holyCritDelta+(c.intellect-b.intellect)/54+((c.talents.thundering or 0)-(b.talents.thundering or 0))
+  else
   c.power=b.power+new.hp-old.hp + (c.spirit*(c.talents.guidance or 0)-b.spirit*(b.talents.guidance or 0))*.05
   local oldMental=1+.02*(b.talents.mentalStrength or 0); local newMental=1+.02*(c.talents.mentalStrength or 0)
   if o.stats.intellect==nil then c.intellect=b.intellect/oldMental*newMental end
   local crit,delta,mode,reason,peer=S.ResolveHolyCrit(b,c.talents)
   c.rawCrit=b.crit; c.holyCritDelta=delta; c.holyCritResolved=mode; c.holyCritReason=reason; c.critPeer=peer
   c.crit=crit+(c.intellect-b.intellect)/59.2
+  end
   c.mana=math.max(0,b.mana+(c.intellect-b.intellect)*15)
   for _,k in ipairs({'power','crit','mana'}) do if o.stats[k]~=nil then c[k]=o.stats[k] end end
   c.power=math.max(0,c.power); c.crit=S.Clamp(c.crit,0,100)
@@ -211,28 +230,33 @@ function S.Context()
   c.useAPITiming=sameMechanics and o.stats.haste==nil
   c.useAPI=c.useAPICost and c.useAPITiming
   c.snapshotSource=b==live and 'live' or 'captured baseline'
-  c.disciplineTuning=live.disciplineTuning; c.tuningSource=live.tuningSource
+  c.shamanTuning=live.shamanTuning; c.disciplineTuning=live.disciplineTuning; c.tuningSource=live.tuningSource
   c.known=S.Copy(live.known) -- Learning a spell does not invalidate a stat baseline.
   c.baselineValid=baselineValid and true or false
   return c
 end
 function S.DiagnosticText(c)
   if not c then return 'No character snapshot.' end
-  local lines={'SaritusHealCraft '..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
+  local lines={'SaritusHealCraft '..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Class '..c.class..' | Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
   lines[#lines+1]='Requested buffs: '..tostring(c.settings.includeBuffs)..' | actual snapshot: '..tostring(c.snapshotSource)..' | API cost: '..tostring(c.useAPICost)..' | API cast: '..tostring(c.useAPITiming)
-  lines[#lines+1]='Raw client Holy crit: '..tostring(c.rawCrit)..' | effective Holy crit: '..tostring(c.crit)..' | talent adjustment: '..tostring(c.holyCritDelta)..' | automatic mode: '..tostring(c.holyCritResolved)..' ('..tostring(c.holyCritReason)..')'
+  local school=c.classData.critLabel or 'Holy'
+  lines[#lines+1]='Raw client '..school..' crit: '..tostring(c.rawCrit)..' | effective '..school..' crit: '..tostring(c.crit)..' | talent adjustment: '..tostring(c.holyCritDelta)..' | automatic mode: '..tostring(c.holyCritResolved)..' ('..tostring(c.holyCritReason)..')'
   local schools={}; for i=2,7 do schools[#schools+1]=i..'='..tostring((c.critSchools or {})[i]) end
   lines[#lines+1]='Client school crit: '..table.concat(schools,' | ')
   lines[#lines+1]='Expected set mana return per eligible cast: '..tostring(c.manaProc)
   lines[#lines+1]='Set pieces and modeled bonuses:'
   for _,set in ipairs(c.classData.sets) do lines[#lines+1]=set.name..': '..tostring(c.sets[set.key] or 0)..' pieces' end
   for _,key in ipairs({'hp','spirit','mp5','proc','cooldown'}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
-  local conditions={}; for key,value in pairs(c.conditions or {}) do if value then conditions[#conditions+1]=key end end; table.sort(conditions)
+  local conditions={}; local allowed={}; if c.classData.conditions then for _,a in ipairs(c.classData.conditions) do allowed[a[1]]=true end end; for key,value in pairs(c.conditions or {}) do if value and (c.classData.conditions and allowed[key] or not c.classData.conditions and key~='riptide' and key~='swiftness') then conditions[#conditions+1]=key end end; table.sort(conditions)
   lines[#lines+1]='Conditional rows: '..tostring(c.settings.conditional)..' | selected conditions: '..table.concat(conditions,', ')
   lines[#lines+1]='Downranking: 17-level grace, 5% decay, 10% floor (fixed model)'
-  lines[#lines+1]='Discipline tuning: '..tostring(c.disciplineTuning)..' | '..tostring(c.tuningSource)
+  if c.class=='SHAMAN' then
+    lines[#lines+1]='Shaman tuning: '..tostring(c.shamanTuning)..' | '..tostring(c.tuningSource)
+    lines[#lines+1]='Equipped relic: '..tostring(c.relicID)
+    for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
+  else lines[#lines+1]='Discipline tuning: '..tostring(c.disciplineTuning)..' | '..tostring(c.tuningSource) end
   for _,w in ipairs(c.warnings) do lines[#lines+1]='WARNING: '..w end
   lines[#lines+1]='Talents:'; for _,t in ipairs(c.classData.talents) do lines[#lines+1]=t[2]..': '..c.talents[t[1]]..'/'..t[3] end
   lines[#lines+1]='Traits read from client:'; for _,v in ipairs(c.traitDetails) do lines[#lines+1]=v end

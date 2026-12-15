@@ -2,10 +2,10 @@ local _, S=...
 function S.Frontier(rows,category)
   local f={}; local dom={}
   for _,a in ipairs(rows) do
-    if a.standard and (not category or a.category==category) then
+    if a.standard and (category and a.category==category or not category and not a.separate) then
       local dominated=false
       for _,b in ipairs(rows) do
-        if b.standard and (not category or b.category==category) and b~=a and b.hps>=a.hps-1e-8 and b.hpm>=a.hpm-1e-8 and (b.hps>a.hps+1e-8 or b.hpm>a.hpm+1e-8) then dominated=true; break end
+        if b.standard and (category and b.category==category or not category and not b.separate) and b~=a and b.hps>=a.hps-1e-8 and b.hpm>=a.hpm-1e-8 and (b.hps>a.hps+1e-8 or b.hpm>a.hpm+1e-8) then dominated=true; break end
       end
       dom[a.id]=dominated; if not dominated then f[#f+1]=a end
     end
@@ -40,10 +40,10 @@ function S.Sort(rows,q)
 end
 function S.Leaders(rows,category)
   local h,p,bal
-  for _,r in ipairs(rows) do if r.standard and (not category or r.category==category) then
+  for _,r in ipairs(rows) do if r.standard and (category and r.category==category or not category and not r.separate) then
     if not h or r.hps>h.hps then h=r end; if not p or r.hpm>p.hpm then p=r end
   end end
-  if h and p then for _,r in ipairs(rows) do if r.standard and (not category or r.category==category) then
+  if h and p then for _,r in ipairs(rows) do if r.standard and (category and r.category==category or not category and not r.separate) then
     local score=math.sqrt(r.hps/h.hps*r.hpm/p.hpm)
     if not bal or score>bal.score then bal={row=r,score=score} end
   end end end

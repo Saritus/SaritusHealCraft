@@ -1,0 +1,103 @@
+name: Release SaritusHealCraft
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shc-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout source and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release metadata
+        shell: bash
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          toc = Path('SaritusHealCraft.toc').read_text(encoding='utf-8-sig')
+          init = Path('Core/Init.lua').read_text(encoding='utf-8-sig')
+          def field(key):
+              vals = re.findall(r'^##\s*' + re.escape(key) + r':\s*([^\r\n]+)', toc, re.M)
+              assert len(vals) == 1, f'Missing or duplicate TOC field: {key}'
+              return vals[0].strip()
+          version = field('Version')
+          assert re.fullmatch(r'[0-9]+\.[0-9]+', version), 'Expected two-component version'
+          assert re.search(r'^\s*S\.version\s*=\s*[\'\"]' + re.escape(version) + r'[\'\"]', init, re.M), 'Internal version mismatch'
+          assert field('X-Curse-Project-ID') == '1875452', 'Wrong CurseForge project'
+          assert re.fullmatch(r'16[0-9]{3}', field('Interface')), 'Expected a Forever interface'
+          assert field('AllowLoadGameType') == 'camelot', 'Expected Forever-only loading'
+          if os.environ['EVENT_NAME'] == 'push':
+              assert os.environ['RELEASE_REF'] == 'v' + version, 'Git tag must match TOC version'
+          for line in toc.splitlines():
+              line = line.strip()
+              if line and not line.startswith('#'):
+                  assert Path(line.replace('\\', '/')).is_file(), f'Missing TOC file: {line}'
+          assert Path('README.md').is_file() and Path('Tests/run.lua').is_file()
+          assert re.search(r'^##\s+v' + re.escape(version) + r'(?:\s|$)', Path('CHANGELOG.md').read_text(), re.M), 'Missing current changelog section'
+          print('Validated SHC v' + version)
+          PY
+
+      - name: Install Lua
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.3
+
+      - name: Validate Lua and run regression tests
+        run: |
+          find Core Classes Engine UI Tests -name '*.lua' -print0 | xargs -0 -r -n1 luac5.3 -p
+          lua5.3 Tests/run.lua
+
+      # Manual runs never publish and require no CurseForge token.
+      - name: Package without publishing
+        if: github.event_name == 'workflow_dispatch'
+        uses: BigWigsMods/packager@v2.6.1
+        with:
+          args: -d -l -g forever -n "{package-name}-{project-version}:{project-version}"
+
+      - name: Save dry-run ZIP
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SaritusHealCraft-dry-run
+          path: .release/*.zip
+          include-hidden-files: true
+          if-no-files-found: error
+
+      - name: Check publishing credentials
+        if: github.event_name == 'push'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          if [[ -z "$CF_API_TOKEN" ]]; then
+            echo 'Missing CF_API_TOKEN repository secret.' >&2
+            exit 1
+          fi
+
+      - name: Package and publish to CurseForge and GitHub Releases
+        if: github.event_name == 'push'
+        uses: BigWigsMods/packager@v2.6.1
+        with:
+          args: -g forever -n "{package-name}-{project-version}:{project-version}"
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GH_API_TOKEN: ${{ github.token }}

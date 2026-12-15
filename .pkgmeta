@@ -1,5 +1,11 @@
 package-as: SaritusHealCraft
+
 ignore:
-  - Tests
+  - .github
   - .gitignore
   - .pkgmeta
+  - .release
+  - .env
+  - Tests
+  - branding
+  - RELEASING.md

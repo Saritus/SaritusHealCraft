@@ -1,4 +1,4 @@
-# SaritusHealCraft (SHC) — v1.2
+# SaritusHealCraft (SHC) — v1.3
 
 **WoW Forever | Priest healing theorycraft | Out-of-combat preparation**
 
@@ -149,6 +149,10 @@ This version is suitable for initial in-game evaluation rather than claiming ful
 
 Send your report with game build, spell ID/rank, character diagnostics, expected versus observed values, active talents/buffs and the full Lua error (if any). Avoid including any private information you do not want to share. Copy calculation in the detail view includes the model inputs needed to diagnose disagreements. The included offline test suite checks mathematical regressions and basic mocked UI callbacks; it cannot substitute for these client tests.
 
+## v1.3 changes
+
+Version 1.3 adds automated release checks and packaging for GitHub and CurseForge. Healing calculations and spell data are unchanged from v1.2.
+
 ## v1.2 changes
 
 - Holy Specialization is now treated as a potentially separate spell-specific critical chance modifier. **Settings → Advanced model assumptions → Holy Specialization crit mode** cycles between Auto (default), Add separately and Already included. Auto compares the reported Holy school crit with other schools, treating an equal value as evidence that the talent is not included; if inconclusive it assumes a separate bonus. This is an explicitly provisional heuristic, not direct proof of effective spell crit. An absolute Holy crit override remains the final effective value. The Character tab and diagnostics distinguish raw API crit from the talent adjustment. See [Forever Holy Specialization spell data](https://www.wowhead.com/forever/spell=14889/holy-specialization) for the spell-specific modifier.
@@ -166,7 +170,7 @@ Send your report with game build, spell ID/rank, character diagnostics, expected
 - **Settings → Copy all spell data** exports both views regardless of table filters. The export now includes spell ID, conditional state, cost/timing source, occupied time, GCD, delivery and cooldown HPS, coefficient and rank multiplier.
 - Character diagnostics explicitly state requested buffs, actual snapshot source and whether client costs/timing are enabled. Spell details identify the cost and cast source.
 
-## Known limitations in v1.2
+## Known limitations in v1.3
 
 - The actual Forever UI API, rendering, talent IDs, spellbook rank IDs, mana rounding and client behavior still require live testing. The addon uses guarded API reads where possible and labels incomplete scans. Unknown rank availability can fall back to level/talent inference; inspect diagnostics if the result looks wrong.
 - Penance rank costs and healing values differ between historical databases; the model uses post-tuning estimates (rank 4: 425 per volley and 19% per volley). Prayer of Mending's high-rank coefficient and maximum charge count are provisional. Base-growth interpolation, Gnome racial coefficients, Dark Sacrifice Spirit contribution, Divine Aegis cap/stacking, Holy Binding interaction, haste/GCD rules, spell-specific mana refunds and free-cast eligibility require validation.

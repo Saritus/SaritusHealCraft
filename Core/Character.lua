@@ -230,6 +230,12 @@ function S.Context()
   c.useAPITiming=sameMechanics and o.stats.haste==nil
   c.useAPI=c.useAPICost and c.useAPITiming
   c.snapshotSource=b==live and 'live' or 'captured baseline'
+  -- Keep original inputs distinct from effective simulation values in diagnostics.
+  c.detectedStats={}; c.snapshotStats={}
+  for _,key in ipairs({'level','power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do
+    c.detectedStats[key]=live[key]; c.snapshotStats[key]=b[key]
+  end
+  c.activeOverrides=S.Copy(o)
   c.shamanTuning=live.shamanTuning; c.disciplineTuning=live.disciplineTuning; c.tuningSource=live.tuningSource
   c.known=S.Copy(live.known) -- Learning a spell does not invalidate a stat baseline.
   c.baselineValid=baselineValid and true or false
@@ -239,6 +245,20 @@ function S.DiagnosticText(c)
   if not c then return 'No character snapshot.' end
   local lines={'SaritusHealCraft '..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Class '..c.class..' | Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
+  local function showInputs(label,values)
+    local parts={}; for _,key in ipairs({'level','power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do
+      parts[#parts+1]=key..'='..tostring((values or {})[key])
+    end
+    lines[#lines+1]=label..': '..table.concat(parts,' | ')
+  end
+  showInputs('Detected live stats (raw API)',c.detectedStats)
+  showInputs('Selected snapshot stats (before overrides)',c.snapshotStats)
+  local overrides=c.activeOverrides or {}; local parts={}
+  for _,group in ipairs({'stats','talents','sets'}) do
+    local keys={}; for key in pairs(overrides[group] or {}) do keys[#keys+1]=key end; table.sort(keys)
+    for _,key in ipairs(keys) do parts[#parts+1]=group..'.'..key..'='..tostring(overrides[group][key]) end
+  end
+  lines[#lines+1]='Active temporary overrides: '..(#parts>0 and table.concat(parts,' | ') or 'none')
   lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
   lines[#lines+1]='Requested buffs: '..tostring(c.settings.includeBuffs)..' | actual snapshot: '..tostring(c.snapshotSource)..' | API cost: '..tostring(c.useAPICost)..' | API cast: '..tostring(c.useAPITiming)
   local school=c.classData.critLabel or 'Holy'

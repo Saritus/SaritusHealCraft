@@ -152,8 +152,8 @@ local oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNo
 function UnitClass() return 'Shaman','SHAMAN' end
 function GetSpellCritChance(school) return school==4 and 12 or 8 end
 C_SpellBook.IsSpellKnown=function(id) return ids[id]==true end
-C_Traits.GetTreeNodes=function() return {593,594,129404,613,129384,590} end
-C_Traits.GetNodeInfo=function(_,id) return {activeRank=(id==129404 and 2 or (id==129384 or id==590) and 1 or 5),activeEntry={entryID=id}} end
+C_Traits.GetTreeNodes=function() return {593,594,129404,613,129384,590,29187} end
+C_Traits.GetNodeInfo=function(_,id) return {activeRank=(id==29187 and 0 or id==129404 and 2 or (id==129384 or id==590) and 1 or 5),activeEntry={entryID=id}} end
 C_Traits.GetEntryInfo=function(_,id) return {definitionID=id} end
 C_Traits.GetDefinitionInfo=function(id) return {spellID=id} end
 GetInventoryItemID=function(_,slot) if slot==18 then return 23200 elseif slot<=5 then return 16665+slot end end
@@ -162,10 +162,64 @@ C_Item.GetItemInfo=function() return 'Shaman item' end
 C_Spell.GetSpellPowerCost=function(id) local mana; for _,sp in ipairs(H.spells) do if sp.id==id then mana=sp.mana*(sp.totem and 1 or .9) end end; return {{type=0,cost=mana}} end
 C_Spell.GetSpellInfo=function(id) return {castTime=id==hw.id and 3000 or 0} end
 S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='SHAMAN' and live.classData==H and live.talents.tidalFocus==5 and live.talents.tidalMastery==5); near(live.crit,12); ok(live.sets.elements==5 and live.relic.waterCharges==1); ok(S.overrides.stats.power==nil and S.baseline.class=='SHAMAN'); ctx=S.Context(); near(ctx.crit,17); near(ctx.power,500); ok(ctx.shamanTuning); ok(S.DiagnosticText(ctx):find('Raw client Nature crit:',1,true)); near(S.Calculate(water,ctx,1,false).manaGain,480)
+ok(live.talentSeen.naturalGrace and live.talents.naturalGrace==0,'unallocated Natural Grace recognized by spell ID'); S.overrides.stats.power=1000; ctx=S.Context(); near(ctx.detectedStats.power,500); near(ctx.snapshotStats.power,500); near(ctx.power,1000); ok(S.DiagnosticText(ctx):find('stats.power=1000',1,true)); S.overrides.stats.power=nil; ctx=S.Context(); ok(S.DiagnosticText(ctx):find('Active temporary overrides: none',1,true))
 S.overrides.talents.thundering=0; ctx=S.Context(); near(ctx.crit,12); S.overrides.talents.thundering=nil
 S.overrides.stats.intellect=354; ctx=S.Context(); near(ctx.crit,18); near(ctx.power,516.2); S.overrides.stats.intellect=nil
 S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.view=view; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'shaman render '..view..' '..tab) end end
 S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='totem'; S.UI:Render(); ok(not S.UI.rendering); S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering); S.UI:Details(S.Calculate(ch,S.Context(),3,false),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(water,S.Context(),1,false),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
 UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo=oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef
 S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='PRIEST' and live.classData==S.Priest and S.overrides.stats.power==nil and S.baseline.class=='PRIEST'); ok(S.Rows(S.Context(),'single')[1].spell.class~='SHAMAN')
+-- Regression replay from a level-60 live Shaman, build 71427, pre-maintenance.
+-- Client-reported spell data; numerical healing is not an observed combat sample.
+local replay=S.Copy(sh); replay.classData=H; replay.shamanTuning=false; replay.level=60; replay.power=1000; replay.crit=25.977201461792; replay.haste=15; replay.mana=4060
+replay.talents={improvedHW=5,tidalFocus=5,tidalMastery=5,healingWay=3,purification=5,restorative=5,totemic=0,riptide=1,tide=1,water=1,swiftness=1}; replay.relic={waterCharges=1}; replay.setEffects={}; replay.api={}; replay.known={}; replay.useAPICost=true; replay.useAPITiming=true
+local liveRanks={
+  {331,true,24,0.87},
+  {332,true,43,1.304},
+  {547,true,76,1.739},
+  {913,true,147,2.174},
+  {939,true,190,2.174},
+  {959,true,252,2.174},
+  {8005,true,323,2.174},
+  {10395,true,418,2.174},
+  {10396,true,532,2.174},
+  {25357,false,nil,nil},
+  {8004,true,100,1.304},
+  {8008,true,138,1.304},
+  {8010,true,176,1.304},
+  {10466,true,223,1.304},
+  {10467,true,290,1.304},
+  {10468,true,361,1.304},
+  {1064,true,247,2.174},
+  {10622,true,299,2.174},
+  {10623,true,385,2.174},
+  {408521,true,142,0},
+  {1239242,true,171,0},
+  {1239243,true,218,0},
+  {5394,true,40,0},
+  {6375,true,50,0},
+  {6377,true,60,0},
+  {10462,true,70,0},
+  {10463,true,80,0},
+  {5675,true,40,0},
+  {10495,true,60,0},
+  {10496,true,80,0},
+  {10497,true,100,0},
+  {16190,true,10,0},
+  {17354,true,20,0},
+  {17359,true,30,0},
+  {1325256,true,60,0},
+  {408510,true,nil,0},
+}
+for _,v in ipairs(liveRanks) do replay.known[v[1]]=v[2]; replay.api[v[1]]={cost=v[3],cast=v[4]} end
+local tuned,reason=H.DetectTuning(replay); ok(not tuned and reason:find('32 pre-maintenance matches',1,true),'live tuning replay')
+local allRows={}; for _,view in ipairs({'single','multi'}) do for _,r in ipairs(S.Rows(replay,view)) do allRows[#allRows+1]=r end end
+ok(#allRows==62,'live export row count')
+for _,r in ipairs(allRows) do
+  local a=replay.api[r.spell.id]; ok(r.eligible==replay.known[r.spell.id],'live rank eligibility')
+  if r.eligible and a.cost then near(r.cost,a.cost); ok(r.costSource=='client') end
+  if r.eligible and a.cast and a.cast>0 then near(r.cast,a.cast); ok(r.castSource=='client') end
+end
+near(S.Calculate(water,replay,1,false).manaGain,324.8)
+near(S.Calculate(stream,replay,5,false).delivery,123.75)
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

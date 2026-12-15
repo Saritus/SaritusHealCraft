@@ -37,7 +37,7 @@ H.talents={
  {'mentalQuickness','Mental Quickness',2,{},'Geistige Schnelligkeit'},
  {'healingFocus','Healing Focus',3,{16181,16230,16232,16233,16234},'Heilfokus'},
  {'ancestralHealing','Ancestral Healing',3,{16176,16235,16240},'Heilung der Ahnen'},
- {'naturalGrace','Natural Grace',3,{},'Anmut der Natur'},
+ {'naturalGrace','Natural Grace',3,{29187,29189,29191},'Natürliche Anmut'},
 }
 H.traitIDs={thundering=613,tidalFocus=593,tidalMastery=594,healingWay=1648,totemic=595,naturalGrace=1646,riptide=129384,water=129392,mindfulness=129394,mentalQuickness=129404,restorative=588,tide=590}
 H.setKeys={'riptideCD','riptideBonus','chainCast','totemCost','springBonus','spellCrit'}

@@ -105,6 +105,14 @@ local function frame(parent) local o={parent=parent,width=900,height=650,shown=t
 function methods:SetScript(k,v) self.scripts[k]=v end
 function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:SetWidth(w) self.width=w end; function methods:SetHeight(h) self.height=h end
+function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+function methods:IsMouseOver() return self.mouseOver==true end
+function methods:IsMouseMotionFocus() return self.motionFocus==true end
+function methods:EnableMouse(v) self.mouseEnabled=v end
+function methods:SetMouseMotionEnabled(v) self.motionEnabled=v end
+function methods:SetFrameStrata(v) self.strata=v end
+function methods:SetFrameLevel(v) self.level=v end
+function methods:GetStringWidth() return #self.text*7 end
 function methods:GetWidth() return self.width end; function methods:GetHeight() return self.height end
 function methods:GetFrameLevel() return 1 end; function methods:GetFont() return 'font.ttf' end
 function methods:GetPoint() return 'CENTER',nil,'CENTER',0,0 end
@@ -138,18 +146,37 @@ buttons['Copy all spell data'].scripts.OnClick(); ok(S.UI.copyFrame:IsShown()); 
 S.UI.tab='Spells'; S.UI:Render(true); buttons=visibleText(S.UI.pool,'button')
 for _,name in ipairs({'Highest ranks','Hide unlearned','Group spells','Hide dominated','Include buffs','Activated conditions'}) do ok(buttons['[x] '..name] or buttons['[ ] '..name],'local control: '..name) end
 S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
-local hoverCount=0
+local hoverCount=0; local firstDot
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do
   if dot:IsShown() then
-    hoverCount=hoverCount+1
+    hoverCount=hoverCount+1; firstDot=firstDot or dot
     dot.scripts.OnEnter(dot)
-    local value=GameTooltip:GetText()
+    local tip=S.UI.pool.dotHover
+    ok(tip and tip:IsShown() and tip.parent==UIParent and tip.strata=='TOOLTIP' and tip.mouseEnabled==false,'independent visible hover popup')
+    ok(dot.mouseEnabled and dot.motionEnabled and dot:GetWidth()>=12,'point mouse hit area')
+    local value=tip.label:GetText()
     ok(value:match(' R%d+') and not value:find('HPS',1,true) and not value:find('HPM',1,true) and not value:find('\n',1,true),'spell-name-only chart hover')
     ok(not (S.UI.details and S.UI.details:IsShown()),'hover does not open details')
-    dot.scripts.OnLeave(dot); ok(not GameTooltip:IsShown(),'hover clears')
+    dot.scripts.OnLeave(dot); ok(not tip:IsShown(),'hover clears')
   end
 end
 ok(hoverCount>0,'chart hover tested')
+-- Shared GameTooltip can be suppressed by other UI code: chart labels must not use it.
+GameTooltip:Hide(); local savedSetText=GameTooltip.SetText
+GameTooltip.SetText=function() error('chart must not use shared GameTooltip') end
+firstDot.mouseOver=true; S.UI.scroll.mouseOver=true
+S.UI.frame.scripts.OnUpdate(S.UI.frame,.05)
+local tip=S.UI.pool.dotHover; ok(tip:IsShown() and tip.owner==firstDot and not GameTooltip:IsShown(),'polling works without OnEnter or shared tooltip')
+S.UI:Render(); ok(not tip:IsShown(),'redraw hides old popup'); S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(tip:IsShown(),'stationary mouse after redraw')
+S.UI.scroll.mouseOver=false; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(not tip:IsShown(),'outside viewport clears popup')
+S.UI.scroll.mouseOver=true; firstDot.mouseOver=false; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(not tip:IsShown(),'leaving point clears popup')
+firstDot.motionFocus=true; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(tip:IsShown(),'motion focus fallback')
+firstDot.scripts.OnClick(firstDot); ok(S.UI.details:IsShown() and not tip:IsShown(),'click hides label and opens details')
+S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(not tip:IsShown(),'modal blocks hover'); S.UI.details:Hide()
+S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(tip:IsShown(),'hover resumes after modal closes')
+S.UI.frame:Hide(); ok(not tip:IsShown(),'window closure clears popup'); S.UI.frame:Show()
+firstDot.motionFocus=false; S.UI.scroll.mouseOver=false; GameTooltip.SetText=savedSetText
+
 -- Confirm clicking still opens details, independently of hover.
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then dot.scripts.OnClick(); ok(S.UI.details:IsShown()); S.UI.details:Hide(); break end end
 local oldContext=S.Context; S.Context=function() local c=oldContext(); c.warnings={}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='','no boilerplate footer'); S.Context=oldContext

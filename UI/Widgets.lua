@@ -49,6 +49,7 @@ function W.Pool(parent)
   return {parent=parent,items={},used={}}
 end
 function W.Reset(pool)
+  W.HideDotHover(pool)
   for _,list in pairs(pool.items) do for _,f in ipairs(list) do if f.ClearFocus then f:ClearFocus() end; f:Hide() end end
   pool.used={}
 end
@@ -94,14 +95,82 @@ end
 -- Reset a reused drawing region's alternate Line object as well.
 local originalRect=W.Rect
 function W.Rect(...) local f=originalRect(...); if f.line then f.line:Hide() end; f.tex:Show(); return f end
+-- Chart labels are ordinary SHC-owned frames, not the shared GameTooltip.
+-- Keep them outside the scroll child so its clipping cannot hide the text.
+function W.HideDotHover(pool,owner)
+  local tip=pool.dotHover
+  if tip and (not owner or tip.owner==owner) then
+    tip:Hide(); tip.owner=nil
+  end
+end
+local function hoverBlocked(pool)
+  local ui=S.UI
+  return S.Combat() or not pool.parent:IsVisible() or
+    (ui and ((ui.details and ui.details:IsShown()) or (ui.copyFrame and ui.copyFrame:IsShown())))
+end
+function W.ShowDotHover(pool,dot)
+  if hoverBlocked(pool) or not dot:IsVisible() or not dot.hoverText or dot.hoverText=='' then return end
+  local tip=pool.dotHover
+  if not tip then
+    tip=W.Frame(UIParent); pool.dotHover=tip; W.Paint(tip,W.color.bg,W.color.edge)
+    tip:SetFrameStrata('TOOLTIP'); tip:SetClampedToScreen(true); tip:EnableMouse(false)
+    tip.label=W.Font(tip,12,W.color.text,'CENTER'); tip.label:SetPoint('CENTER'); tip.label:SetWordWrap(false)
+    tip:Hide()
+  end
+  if tip.owner~=dot or not tip:IsShown() then
+    tip.label:SetText(dot.hoverText)
+    tip:SetSize(math.max(60,math.ceil(tip.label:GetStringWidth())+16),24)
+    tip:ClearAllPoints(); tip:SetPoint('BOTTOMLEFT',dot,'TOPRIGHT',7,5)
+    tip.owner=dot; tip:Show()
+  end
+end
+local function mouseOver(frame)
+  if frame.IsMouseOver then return frame:IsMouseOver() end
+  if InputUtil and InputUtil.IsMouseOver then return InputUtil.IsMouseOver(frame) end
+  if MouseIsOver then return MouseIsOver(frame) end
+  return false
+end
+-- Recheck hover periodically so a redraw under a stationary mouse (or a missed
+-- OnEnter event) does not leave the label permanently hidden. Check the actual
+-- scroll viewport as well: off-screen points must not trigger the popup.
+function W.UpdateDotHover(pool,elapsed)
+  if not pool or not pool.used.dot then return end
+  pool.hoverElapsed=(pool.hoverElapsed or 0)+elapsed
+  if pool.hoverElapsed<.04 then return end
+  pool.hoverElapsed=0
+  if hoverBlocked(pool) or (pool.viewport and not mouseOver(pool.viewport)) then W.HideDotHover(pool); return end
+  local dots=pool.items.dot or {}; local best
+  -- Prefer the actual motion focus when available (important for overlapping points).
+  for i=pool.used.dot,1,-1 do
+    local dot=dots[i]
+    if dot:IsVisible() and dot.IsMouseMotionFocus and dot:IsMouseMotionFocus() then best=dot; break end
+  end
+  if not best then
+    for i=pool.used.dot,1,-1 do
+      local dot=dots[i]
+      if dot:IsVisible() and mouseOver(dot) then best=dot; break end
+    end
+  end
+  if best then W.ShowDotHover(pool,best) else W.HideDotHover(pool) end
+end
 function W.Dot(pool,x,y,size,color,tooltip,click)
-  local f=W.Take(pool,'dot'); W.Place(f,pool.parent,x-size/2,y-size/2,size,size); f.tex:SetColorTexture(unpack(color));
-  f:SetScript('OnEnter',function(self) GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(tooltip or '',1,1,1,true); GameTooltip:Show() end)
-  f:SetScript('OnLeave',function() GameTooltip:Hide() end); f:SetScript('OnClick',click); return f
+  local f=W.Take(pool,'dot'); f.hoverText=tooltip
+  -- A slightly larger transparent hit area makes the small chart points easier to hover.
+  local hit=math.max(size,12)
+  f.tex:ClearAllPoints(); f.tex:SetPoint('CENTER',f,'CENTER'); f.tex:SetSize(size,size); f.tex:SetColorTexture(unpack(color))
+  f:SetFrameLevel(pool.parent:GetFrameLevel()+5); f:EnableMouse(true)
+  if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) end
+  f:SetScript('OnEnter',function(self) W.ShowDotHover(pool,self) end)
+  f:SetScript('OnLeave',function(self) W.HideDotHover(pool,self) end)
+  f:SetScript('OnHide',function(self) W.HideDotHover(pool,self) end)
+  f:SetScript('OnClick',click and function(...) W.HideDotHover(pool); click(...) end or nil)
+  W.Place(f,pool.parent,x-hit/2,y-hit/2,hit,hit)
+  return f
 end
 function W.Scroll(parent,top,bottom,left,right)
   local scroll=CreateFrame('ScrollFrame',nil,parent,'UIPanelScrollFrameTemplate'); scroll:SetPoint('TOPLEFT',parent,'TOPLEFT',left or 12,-top); scroll:SetPoint('BOTTOMRIGHT',parent,'BOTTOMRIGHT',-(right or 30),bottom or 12)
   local content=CreateFrame('Frame',nil,scroll); content:SetSize(800,1); scroll:SetScrollChild(content)
   scroll:EnableMouseWheel(true); scroll:SetScript('OnMouseWheel',function(self,delta) self:SetVerticalScroll(S.Clamp(self:GetVerticalScroll()-delta*52,0,self:GetVerticalScrollRange())) end)
-  return scroll,content,W.Pool(content)
+  local pool=W.Pool(content); pool.viewport=scroll
+  return scroll,content,pool
 end

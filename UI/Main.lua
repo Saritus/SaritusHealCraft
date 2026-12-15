@@ -32,9 +32,9 @@ function U:Create()
   self.footer=W.Font(f,11,C.muted); self.footer:SetPoint('BOTTOMLEFT',12,12); self.footer:SetPoint('BOTTOMRIGHT',-30,12); self.footer:SetHeight(18); self.footer:SetWordWrap(false)
   local grip=W.NewButton(f); grip:SetPoint('BOTTOMRIGHT',-3,3); grip:SetSize(19,19); W.ButtonState(grip,'//',nil); grip:SetScript('OnMouseDown',function() f:StartSizing('BOTTOMRIGHT') end); grip:SetScript('OnMouseUp',function() f:StopMovingOrSizing(); S.db.width=f:GetWidth(); S.db.height=f:GetHeight(); U:Render() end)
   f:SetScript('OnShow',function() if S.Combat() then f:Hide(); return end; S.Scan(); U:Render(true) end)
-  f:SetScript('OnHide',function() if U.details then U.details:Hide() end; if U.copyFrame then U.copyFrame:Hide() end end)
+  f:SetScript('OnHide',function() W.HideDotHover(U.pool); if U.details then U.details:Hide() end; if U.copyFrame then U.copyFrame:Hide() end end)
   f:SetScript('OnSizeChanged',function() if f:IsShown() and not U.rendering then U.pendingSize=true end end)
-  f:SetScript('OnUpdate',function(_,dt) if U.pendingSize then U.resizeElapsed=(U.resizeElapsed or 0)+dt; if U.resizeElapsed>.15 then U.pendingSize=false; U.resizeElapsed=0; U:Render() end end end)
+  f:SetScript('OnUpdate',function(_,dt) if U.tab=='Analysis' then W.UpdateDotHover(U.pool,dt) end; if U.pendingSize then U.resizeElapsed=(U.resizeElapsed or 0)+dt; if U.resizeElapsed>.15 then U.pendingSize=false; U.resizeElapsed=0; U:Render() end end end)
   if UISpecialFrames then tinsert(UISpecialFrames,'SaritusHealCraftWindow') end
   f:Hide()
 end

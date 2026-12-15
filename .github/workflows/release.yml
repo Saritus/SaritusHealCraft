@@ -132,7 +132,7 @@ jobs:
         if: github.event_name == 'push'
         uses: BigWigsMods/packager@v2.6.1
         with:
-          args: -g forever -n "{package-name}-{project-version}:{project-version}"
+          args: -g forever -n "{package-name}-{project-version}:{package-name}-{project-version}"
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           GH_API_TOKEN: ${{ github.token }}

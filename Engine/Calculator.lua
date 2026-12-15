@@ -1,33 +1,39 @@
 local _, S=...
 local function rank(t,k) return t[k] or 0 end
 local function stepped(n,values) return values[n] or 0 end
-function S.Downrank(level,learn,settings)
-  local d=1
-  if settings.rankPenalty then d=math.max(settings.rankFloor,1-settings.rankDecay*math.max(0,level-learn-settings.rankGrace)) end
-  if settings.lowPenalty then d=d*math.max(0,1-.0375*math.max(0,20-learn)) end
-  return S.Clamp(d,0,1)
+-- Forever's server-side downranking is not a client-table coefficient.
+-- Community measured model: https://guildloot.de/en/forever/guide/priest-healing/
+-- Full coefficient through 17 levels; five percentage points per extra level; 10% floor.
+function S.Downrank(level,learn)
+  return math.max(.1,1-.05*math.max(0,level-learn-17))
 end
 function S.Calculate(s,c,targets,condition)
   targets=targets or 1; condition=condition or false
-  local t=c.talents; local o=c.rankOverrides and c.rankOverrides[s.id] or {}; local q=c.settings
+  local t=c.talents; local q=c.settings
   local lvl=math.max(c.level,s.level)
   local growth=s.growth*S.Clamp((lvl-s.level)/s.growthLevels,0,1)
-  local min,max=o.min or s.min+growth,o.max or s.max+growth
+  local min,max=s.min+growth,s.max+growth
+  -- December 11 live hotfix modifies shield base points, not the gear coefficient.
+  if s.shieldBaseMultiplier then
+    min=s.min*s.shieldBaseMultiplier+growth; max=s.max*s.shieldBaseMultiplier+growth
+  end
+  -- December 15/16 scheduled tuning: use live evidence, not the client build/date alone.
+  if s.key=='penance' and c.disciplineTuning then min=min*2; max=max*2 end
   local base=(min+max)/2
-  local coefficient=o.coefficient or s.coefficient
-  local penalty=S.Downrank(lvl,s.level,q)
+  local coefficient=s.coefficient
+  local penalty=S.Downrank(lvl,s.level)
   local coeff=coefficient*penalty
   local hp=c.power
   local raw=base+coeff*hp
   local isShield=s.kind=='absorb'; local isResource=s.kind=='resource'
   local mult=1
   if not isShield and not isResource then mult=mult*(1+stepped(rank(t,'healing'),{.03,.07,.10})) end
-  if s.instant or s.twin then mult=mult*(1+.01*rank(t,'twin')) end
+  if s.instant and not isShield and not isResource then mult=mult*(1+.01*rank(t,'twin')) end
   if s.key=='renew' then mult=mult*(1+.05*rank(t,'renew')) end
   if isShield then mult=mult*(1+stepped(rank(t,'shield'),{.07,.14,.20})) end
-  if c.infusion or (condition and c.conditions.infusion and rank(t,'infusion')>0) then mult=mult*1.2 end
+  if (not isShield or c.disciplineTuning) and not isResource and (c.infusion or (condition and c.conditions.infusion and rank(t,'infusion')>0)) then mult=mult*1.2 end
   local crit=(s.noCrit or isResource) and 0 or S.Clamp(c.crit+(condition and c.conditions.hope and s.hope and rank(t,'hope')*2 or 0)+(condition and c.conditions.inner and rank(t,'inner')>0 and s.kind~='hot' and not s.noCrit and 25 or 0),0,100)/100
-  local count=(s.kind=='channel' or s.kind=='bounce') and (o.ticks or s.ticks) or 1
+  local count=(s.kind=='channel' or s.kind=='bounce') and s.ticks or 1
   if s.multi and s.kind~='bounce' then count=targets end
   local normal=raw*mult
   local expected=normal*(1+.5*crit)
@@ -40,12 +46,12 @@ function S.Calculate(s,c,targets,condition)
     aegis=math.min(1200,normal*1.5*.05*rank(t,'aegis'))*crit*count; absorption=absorption+aegis
   end
   if isResource then healing=0; absorption=0; aegis=0 end
-  local mana=o.mana or s.mana
+  local mana=s.mana
   local cost=mana
   if s.improved then cost=cost*(1-.05*rank(t,'improved')) end
   if s.instant then cost=cost*(1-stepped(rank(t,'mental'),{.03,.07,.10})) end
-  if isShield and rank(t,'soul')>0 then cost=cost*.85 end
-  local cast=o.cast or s.cast
+  if isShield and rank(t,'soul')>0 then cost=cost*(c.disciplineTuning and .4 or .85) end
+  local cast=s.cast
   if s.fury then cast=math.max(0,cast-.1*rank(t,'fury')) end
   cast=cast/(1+c.haste/100)
   -- Prefer live values only for matching live inputs, no conditional buff or user override.
@@ -54,8 +60,8 @@ function S.Calculate(s,c,targets,condition)
   local useCost=c.useAPICost; if useCost==nil then useCost=c.useAPI end
   local useTiming=c.useAPITiming; if useTiming==nil then useTiming=c.useAPI end
   if api then
-    if useCost and o.mana==nil and api.cost~=nil and (api.cost>0 or mana==0) and not c.liveFreeCast then cost=api.cost; costSource='client' end
-    if useTiming and o.cast==nil and api.cast and api.cast>0 and s.cast>0 and s.kind~='channel' then cast=api.cast; castSource='client' end
+    if useCost and api.cost~=nil and (api.cost>0 or mana==0) and not c.liveFreeCast then cost=api.cost; costSource='client' end
+    if useTiming and api.cast and api.cast>0 and s.cast>0 and s.kind~='channel' then cast=api.cast; castSource='client' end
   end
   -- Live build 71139 examples consistently round half-mana ties down.
   -- This is a fallback model, not an independently proven general rounding rule.
@@ -64,7 +70,7 @@ function S.Calculate(s,c,targets,condition)
   if condition and c.conditions.litany and not isShield and not isResource then refund=mana*.05*rank(t,'litany') end
   local free=condition and ((c.conditions.inner and rank(t,'inner')>0) or (s.key=='nova' and c.conditions.nova and rank(t,'searing')>0) or (c.conditions.redemption and rank(t,'redemption')>0)) and not isResource
   if free then cost=0; refund=0 end
-  local proc=(q.expectedProcs and cost>0 and not isResource) and (c.manaProc or 0) or 0
+  local proc=(cost>0 and not isResource) and math.min(math.max(0,cost-refund),c.manaProc or 0) or 0
   local net=math.max(0,cost-refund-proc)
   local gcd=math.max(1,1.5/(1+c.haste/100)); local occupied=math.max(gcd,cast)
   local cd=s.cooldown or 0
@@ -96,7 +102,7 @@ function S.Rows(c,view)
   end
   for _,s in ipairs(data) do
     if (not s.legacy or c.known[s.id]) and (not s.race or s.race==c.race) then
-      if s.kind=='bounce' then if view=='multi' then add(s,(c.rankOverrides and c.rankOverrides[s.id] and c.rankOverrides[s.id].ticks) or s.ticks) end
+      if s.kind=='bounce' then if view=='multi' then add(s,s.ticks) end
       elseif s.multi then if view=='multi' then if s.key=='binding' then add(s,2) else for n=1,5 do add(s,n) end end end
       elseif view=='single' then add(s,1) end
     end

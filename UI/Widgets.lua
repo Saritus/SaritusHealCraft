@@ -24,8 +24,22 @@ function W.NewButton(parent)
   return b
 end
 function W.ButtonState(b,text,fn,active)
+  if b.sortBars then for _,bar in ipairs(b.sortBars) do bar:Hide() end end
+  b.label:ClearAllPoints(); b.label:SetPoint('LEFT',8,0); b.label:SetPoint('RIGHT',-8,0)
   b.label:SetText(text); b.label:SetTextColor(unpack(active and W.color.accent or W.color.text)); b.baseColor=active and {.15,.23,.22,1} or W.color.panel
   b:SetBackdropColor(unpack(b.baseColor)); b:SetBackdropBorderColor(unpack(active and W.color.accent or W.color.edge)); b:SetScript('OnClick',fn)
+end
+-- Native solid textures form a tiny triangle without relying on glyph coverage.
+function W.SortIndicator(b,descending)
+  b.sortBars=b.sortBars or {}
+  b.label:ClearAllPoints(); b.label:SetPoint('LEFT',6,0); b.label:SetPoint('RIGHT',-18,0)
+  for i=1,4 do
+    local bar=b.sortBars[i]
+    if not bar then bar=b:CreateTexture(nil,'OVERLAY'); b.sortBars[i]=bar end
+    bar:ClearAllPoints(); bar:SetPoint('CENTER',b,'RIGHT',-10,3.0-(i-1)*2)
+    bar:SetSize(descending and (10-2*i) or (2*i),2)
+    bar:SetColorTexture(unpack(W.color.accent)); bar:Show()
+  end
 end
 function W.NewEdit(parent)
   local e=CreateFrame('EditBox',nil,parent,'BackdropTemplate'); W.Paint(e,W.color.bg); e:SetAutoFocus(false); e:SetFontObject(GameFontHighlightSmall); e:SetTextInsets(7,7,0,0); e:SetMaxLetters(90)

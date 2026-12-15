@@ -25,7 +25,7 @@ local legacy={}; assert(loadfile('Core/Init.lua'))('SaritusHealCraft',legacy); o
 C_AddOns,GetAddOnMetadata=originalModern,originalLegacy
 ok(S.version=='Development','offline version fallback')
 S.LoadSettings()
-local c={level=60,race='Dwarf',power=500,crit=20,haste=0,mana=6000,spirit=200,intellect=300,talents={},known={},api={},rankOverrides={},talentOverrides={},settings=S.Copy(S.defaults),conditions={litany=true,hope=true,inner=true},classData=S.Priest,manaProc=0,cooldownReduction=0}
+local c={level=60,race='Dwarf',power=500,crit=20,haste=0,mana=6000,spirit=200,intellect=300,talents={},known={},api={},talentOverrides={},settings=S.Copy(S.defaults),conditions={litany=true,hope=true,inner=true},classData=S.Priest,manaProc=0,cooldownReduction=0}
 local ids={}; for _,s in ipairs(S.Priest.spells) do ok(not ids[s.id],'duplicate spell ID'); ids[s.id]=true; ok(s.min<=s.max and s.mana>=0 and s.coefficient>=0 and s.level<=60,'invalid data') end
 near(S.Downrank(60,34,c.settings),.55); near(S.Downrank(60,46,c.settings),1); near(S.Downrank(60,1,c.settings),.1)
 local g=spell('greater',5); local r=S.Calculate(g,c); near(r.amount,(1960+500*3/3.5)*1.1); near(r.hpm,r.amount/710); near(r.hps,r.amount/3); ok(r.casts==8)
@@ -43,7 +43,17 @@ local f,dom=S.Frontier({{id='a',standard=true,hps=4,hpm=4},{id='b',standard=true
 local single=S.Rows(c,'single'); local filtered=S.Filter(single,{hideUnlearned=true,highest=true}); for _,v in ipairs(filtered) do if v.spell.key=='greater' then ok(v.rank==5) end end
 S.Sort(single,{sort='hpm',descending=true}); ok(single[1].hpm>=single[2].hpm)
 local family,breaks=S.Breakpoints(c,'greater',2000); ok(#family==5 and #breaks>=2,'breakpoints'); ok(breaks[1].spell.rank==5)
-c.rankOverrides[g.id]={coefficient=1,min=1000,max=1000}; r=S.Calculate(g,c); near(r.amount,1650); c.rankOverrides={}
+local original=S.Calculate(g,c).amount
+c.rankOverrides={[g.id]={coefficient=1,min=1000,max=1000}}; near(S.Calculate(g,c).amount,original); c.rankOverrides=nil
+near(S.Downrank(60,43),1); near(S.Downrank(60,42),.95); near(S.Downrank(60,25),.1)
+local shield=S.Copy(c); shield.level=6; shield.power=0; shield.talents={}; near(S.Calculate(spell('shield',1),shield).amount,44*1.3)
+shield.level=60; shield.talents={twin=5}; near(S.Calculate(spell('shield',10),shield).amount,928)
+shield.talents={soul=1,mental=3}; shield.disciplineTuning=true; near(S.Calculate(spell('shield',10),shield).cost,180)
+shield.talents={penance=1,twin=5}; shield.power=500; near(S.Calculate(spell('penance',4),shield).amount,(850+500*.19)*1.1*3)
+shield.disciplineTuning=false; near(S.Calculate(spell('penance',4),shield).amount,(425+500*.19)*1.1*3)
+local detect={classData=S.Priest,talents={soul=1,mental=3},api={[10901]={cost=180}}}; ok(S.DetectDisciplineTuning(detect)==true)
+detect.api[10901].cost=382; ok(S.DetectDisciplineTuning(detect)==false)
+SaritusHealCraftDB.rankGrace=99; SaritusHealCraftDB.holyCritMode='included'; S.LoadSettings(); ok(S.db.rankGrace==nil and S.db.holyCritMode==nil and S.overrides.ranks==nil)
 -- Live diagnostic costs observed on build 71139 (31/20 Discipline/Holy).
 local d=S.Copy(c); d.talents={improved=3,mental=3,soul=1,fury=5}; d.haste=15
 for _,case in ipairs({{'greater',1,314},{'renew',2,58},{'nova',1,166},{'penance',1,127},{'penance',3,229},{'shield',10,382}}) do
@@ -64,7 +74,7 @@ C_SpecializationInfo={GetActiveSpecGroup=function() return 1 end,GetCombatConfig
 C_Traits={GetConfigInfo=function() return {treeIDs={12}} end,GetTreeNodes=function() return {13} end,GetNodeInfo=function() return {activeRank=5,activeEntry={entryID=14}} end,GetEntryInfo=function() return {definitionID=15} end,GetDefinitionInfo=function() return {spellID=14901} end}
 C_Item={GetItemInfo=function() return 'Virtuous item' end}; C_UnitAuras={GetAuraDataByIndex=function() end}
 S.conditions={litany=true,hope=true}; local live=S.Scan(); ok(live and live.talents.guidance==5); ok(live.sets.virtuous==4); ok(S.baseline~=nil)
-local ctx=S.Context(); near(ctx.power,500); ok(ctx.manaProc==10); near(S.Calculate(g,ctx).cost,604)
+local ctx=S.Context(); near(ctx.power,500); ok(ctx.manaProc==10); near(S.Calculate(g,ctx).cost,604); near(S.Calculate(g,ctx).net,594)
 S.overrides.stats.spirit=240; ctx=S.Context(); near(ctx.power,510); ok(ctx.useAPI); S.overrides.stats.spirit=nil
 S.overrides.sets['virtuous:6']=true; ctx=S.Context(); near(ctx.power,523); S.overrides.sets={}
 S.db.includeBuffs=false; ctx=S.Context(); ok(ctx.baselineValid); near(ctx.power,500); ok(ctx.useAPI); near(S.Calculate(g,ctx).cost,604)
@@ -78,14 +88,13 @@ local raw={crit=6.0752000808716,talents={holycrit=5},critSchools={[2]=6.0752,[3]
 local cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=5},'auto'); near(cr,11.0752000808716); near(delta,5); ok(mode=='separate')
 cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=2},'auto'); near(cr,8.0752000808716); near(delta,2)
 raw.crit=11.0752; raw.critSchools[2]=11.0752; cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=5},'auto'); near(cr,11.0752); near(delta,0); ok(mode=='included')
-cr=S.ResolveHolyCrit(raw,{holycrit=2},'included'); near(cr,8.0752)
-cr=S.ResolveHolyCrit(raw,{holycrit=2},'separate'); near(cr,13.0752)
+cr=S.ResolveHolyCrit(raw,{holycrit=2}); near(cr,8.0752)
 raw.crit=6.0752; raw.critSchools={}; cr,delta,mode=S.ResolveHolyCrit(raw,{holycrit=5},'auto'); near(cr,11.0752); ok(mode=='separate')
 -- Confirm exact live stat override takes precedence and no talent double counting.
 S.live.crit=6.0752; S.live.talents.holycrit=5; S.live.critSchools={[2]=6.0752,[3]=6.0752,[6]=6.0752}; S.db.includeBuffs=true
 ctx=S.Context(); near(ctx.crit,11.0752); near(ctx.rawCrit,6.0752)
 S.overrides.stats.crit=17; ctx=S.Context(); near(ctx.crit,17); S.overrides.stats.crit=nil
-S.db.holyCritMode='included'; ctx=S.Context(); near(ctx.crit,6.0752); S.db.holyCritMode='auto'
+S.db.holyCritMode='included'; ctx=S.Context(); near(ctx.crit,11.0752); S.db.holyCritMode=nil
 local diag=S.DiagnosticText(ctx); ok(diag:find('Raw client Holy crit:',1,true) and diag:find('Set pieces and modeled bonuses:',1,true))
 local tsv2=S.ExportSpells(ctx,S.Rows(ctx,'single')); ok(tsv2:find('Effective crit pct',1,true) and tsv2:find('Mana gained',1,true))
 ok(S.Calculate(spell('shield',10),ctx).delivery==nil); ok(S.Calculate(spell('mending',3),ctx).delivery==nil)
@@ -110,6 +119,7 @@ function CreateFrame(_,_,p) return frame(p) end
 UIParent=frame(); GameFontHighlightSmall=frame(); ChatFontNormal=frame(); GameTooltip=frame(); UISpecialFrames={}; tinsert=table.insert
 SlashCmdList={}; function IsLoggedIn() return false end
 load('UI/Widgets.lua'); load('UI/Main.lua'); load('Core/Events.lua'); local ev=frames[#frames]; ev.scripts.OnEvent(ev,'ADDON_LOADED','SaritusHealCraft')
+local sortButton=S.W.NewButton(UIParent); S.W.SortIndicator(sortButton,true); ok(sortButton.sortBars[1]:IsShown() and sortButton.sortBars[1]:GetWidth()==8); S.W.SortIndicator(sortButton,false); ok(sortButton.sortBars[1]:GetWidth()==2); S.W.ButtonState(sortButton,'Other',function() end,false); ok(not sortButton.sortBars[1]:IsShown())
 S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'render '..tab) end
 S.UI.tab='Analysis'; S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
 ctx=S.Context(); S.UI:Details(S.Calculate(g,ctx),ctx); ok(S.UI.details:IsShown()); S.UI:CopyText(S.DiagnosticText(ctx),'Test'); ok(S.UI.copyFrame:IsShown())

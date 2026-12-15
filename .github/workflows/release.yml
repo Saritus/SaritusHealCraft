@@ -83,7 +83,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: BigWigsMods/packager@v2.6.1
         with:
-          args: -d -l -g forever -n "{package-name}-{project-version}:{project-version}"
+          args: -d -l -g forever -n "{package-name}-{project-version}:{package-name}-{project-version}"
 
       - name: Verify dry-run ZIP
         if: github.event_name == 'workflow_dispatch'

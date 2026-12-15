@@ -1,6 +1,6 @@
 # SaritusHealCraft (SHC)
 
-**World of Warcraft: Forever · Priest healing theorycraft**
+**World of Warcraft: Forever · Healing theorycraft**
 
 SaritusHealCraft helps you decide which healing spells and ranks to use before a raid. It compares expected healing, mana costs, cast times, healing per second (HPS) and healing per mana (HPM) using your character's actual statistics, talents, equipment and supported set bonuses.
 
@@ -16,7 +16,7 @@ For manual installation:
 
 1. Close the game or return to character selection.
 2. Extract the ZIP into the Forever installation's `Interface/AddOns` directory. The resulting path should be `Interface/AddOns/SaritusHealCraft/SaritusHealCraft.toc`. Avoid an extra nested addon folder.
-3. Enable **SaritusHealCraft** in the AddOns list at character selection and log in to your Priest.
+3. Enable **SaritusHealCraft** in the AddOns list at character selection and log in to your character.
 4. Type `/shc` in chat, or left-click the minimap button, to open the window.
 
 When updating manually, replace the old addon directory with the new one. Your saved preferences are stored separately by WoW and are retained.
@@ -40,7 +40,7 @@ The main table contains one row per spell rank and shows the following metrics:
 | --- | --- |
 | Spell / Rank | Healing ability and rank. Names and icons are localized by the client when available. |
 | Average heal | Expected total potential healing including applicable critical strikes and absorption. |
-| Mana cost | Net expected mana cost, including enabled modeled refunds or mana-return effects. |
+| Mana cost | Net expected mana cost, including applicable modeled refunds or mana-return effects. |
 | Cast time | Modified cast or channel time; instant spells are labeled Instant. |
 | HPS | Expected potential healing per occupied casting second, including the applicable global cooldown. |
 | HPM | Expected potential healing per net mana spent. Free spells have no finite HPM. |
@@ -76,7 +76,6 @@ Click a row or a graph point to inspect the calculation in more depth. Details i
 
 Renew includes full-duration healing, per-tick healing and delivery HPS. Penance includes individual volleys and complete channel healing. Prayer of Mending includes its maximum modeled triggers. Absorption remains separate in the detail breakdown even when included in the main total.
 
-Optional **rank calibration** fields let you temporarily adjust the assumed base healing, coefficient, base mana cost, base cast time or, where available, number of triggers/volleys. Enter a value and press Enter; clear the field and press Enter to return to the default. These are model overrides and do not modify your spells.
 
 ## Analysis
 
@@ -111,13 +110,11 @@ Use **Reset overrides** to restore the detected character. Overrides do not chan
 ## Settings
 
 - Display preferences: filters, grouped ranks, window scale and minimap launcher visibility. Use **Reset window** if the window becomes difficult to locate or resize.
-- **Include expected set mana-return procs:** Incorporate the expected mana gain from supported set bonuses into the net cost and HPM. Random returns are averages, not guaranteed refunds.
+- Supported set mana-return effects are included automatically in net cost and HPM. Random returns are averages, not guaranteed refunds. The detail panel shows the initial mana cost and expected return separately.
 - **Show activated-condition rows:** Compare normal results with additional conditions selected below, such as Renewed Hope on a target with Weakened Soul, Power Infusion or Litany of Light. Enabled conditions are evaluated together, so select only those relevant to your comparison.
-- **Holy Specialization crit mode:** Auto estimates whether the client-reported Holy crit already includes the talent. Use Add separately or Already included if needed. The Character tab shows the raw crit and the selected talent adjustment. A manual crit override is the final effective value.
-- **Advanced model assumptions:** Adjust the assumed downranking grace period, coefficient reduction and minimum retained coefficient. Use Restore model defaults to return to SHC's standard assumptions.
 - **Diagnostics and exports:** Copy character information, the visible spell table or all spell data. The tables use tab-separated values suitable for pasting into a spreadsheet. You can also copy a single rank's calculation from its detail window. Use Ctrl+A and Ctrl+C (Cmd+A and Cmd+C on Mac) in the copy window.
 
-Window preferences, filters and calculation settings are saved locally by WoW.
+Window preferences and filters are saved locally by WoW. Spell mechanics and coefficients are maintained by SHC, not editable in the interface.
 
 ## Interpreting the results
 

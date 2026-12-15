@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: SaritusHealCraft
-## Notes: Forever Priest healing and rank theorycrafting. Out of combat only.
+## Notes: Forever healing and spell-rank theorycrafting. Out of combat only.
 ## Author: Saritus
 ## Version: @project-version@
 ## X-Curse-Project-ID: 1875452

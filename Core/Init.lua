@@ -1,7 +1,7 @@
 local addonName, S = ...
 S.interface = 16001
-S.dataBuild = '1.60.1.71139 (mixed extracted and community data)'
-S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, rankGrace = 17, rankFloor = .1, rankDecay = .05, rankPenalty = true, lowPenalty = false, expectedProcs = false, conditional = false, holyCritMode = "auto" }
+S.dataBuild = '1.60.1.71427 / Dec 11 hotfix; Dec 12 announced tuning detected from client'
+S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
 function S.Copy(t)
   if type(t) ~= 'table' then return t end
   local r = {}; for k,v in pairs(t) do r[k] = S.Copy(v) end; return r
@@ -37,9 +37,9 @@ function S.LoadSettings()
   S.db=SaritusHealCraftDB
   for k,v in pairs(S.defaults) do if type(S.db[k])~=type(v) then S.db[k]=v end end
   S.db.scale=S.Clamp(S.db.scale,.7,1.3); S.db.width=S.Clamp(S.db.width,780,1500); S.db.height=S.Clamp(S.db.height,510,1000)
-  S.db.rankGrace=S.Clamp(S.db.rankGrace,0,60); S.db.rankFloor=S.Clamp(S.db.rankFloor,0,1); S.db.rankDecay=S.Clamp(S.db.rankDecay,0,1)
-  if S.db.holyCritMode~="auto" and S.db.holyCritMode~="separate" and S.db.holyCritMode~="included" then S.db.holyCritMode="auto" end
-  S.overrides={stats={},talents={},sets={},ranks={}}
+  -- Discard obsolete calculation-repair preferences from earlier releases.
+  for _,k in ipairs({"rankGrace","rankFloor","rankDecay","rankPenalty","lowPenalty","holyCritMode","expectedProcs","rankOverrides"}) do S.db[k]=nil end
+  S.overrides={stats={},talents={},sets={}}
 end
 function S.SpellName(id,fallback)
   local n=S.Safe(C_Spell and C_Spell.GetSpellName,id)
@@ -47,6 +47,6 @@ function S.SpellName(id,fallback)
 end
 function S.Icon(id) return S.Safe(C_Spell and C_Spell.GetSpellTexture,id) or 136043 end
 function S.Fmt(v,dec)
-  if not S.Number(v) then return '—' end
+  if not S.Number(v) then return '-' end
   return string.format('%.'..(dec or 0)..'f',v)
 end

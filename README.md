@@ -1,5 +1,7 @@
 # SaritusHealCraft (SHC)
 
+[Deutsch – Benutzerhandbuch](README.de.md)
+
 **World of Warcraft: Forever · Healing theorycraft**
 
 SaritusHealCraft helps you decide which healing spells and ranks to use before a raid. It compares expected healing, mana costs, cast times, healing per second (HPS) and healing per mana (HPM) using your character's actual statistics, talents, equipment and supported set bonuses.
@@ -38,7 +40,7 @@ The main table contains one row per spell rank and shows the following metrics:
 
 | Column | Meaning |
 | --- | --- |
-| Spell / Rank | Healing ability and rank. Names and icons are localized by the client when available. |
+| Spell / Rank | Healing ability and rank. Names follow the selected SHC language, using the client’s official spell names when available; icons follow the client. |
 | Average heal | Expected total potential healing including applicable critical strikes and absorption. |
 | Mana cost | Net expected mana cost, including applicable modeled refunds or mana-return effects. |
 | Cast time | Modified cast or channel time; instant spells are labeled Instant. |
@@ -111,6 +113,7 @@ Use **Reset overrides** to restore the detected character. Overrides do not chan
 
 ## Settings
 
+- **Language:** Automatic follows the game client (German for deDE, English otherwise). Select **English** or **Deutsch** to override it. The selected language is saved and takes effect immediately, without a UI reload. Spell names, UI, talent and set descriptions, tooltips and exports follow this selection. Search also accepts English spell names. German numeric fields use a decimal comma; a period is accepted as well. Diagnostics retain technical identifiers, and TSV numeric values use a decimal period for consistent export formatting. Names of items and auras supplied directly by WoW may still follow the game client’s language.
 - Display preferences: window scale and minimap launcher visibility. Spell filters are available directly in the Spells tab; buff and activated-condition toggles are available in Spells and Analysis. Use **Reset window** if the window becomes difficult to locate or resize.
 - Supported set mana-return effects are included automatically in net cost and HPM. Random returns are averages, not guaranteed refunds. The detail panel shows the initial mana cost and expected return separately.
 - **Show activated-condition rows:** Compare normal results with additional conditions selected below, such as Renewed Hope on a target with Weakened Soul, Power Infusion or Litany of Light, or a Riptide-primed Chain Heal and Nature's Swiftness. Druid conditions include Nature's Swiftness, Clearcasting, Nature's Grace, a target with your Rejuvenation for the relevant idol, direct-only downranked Regrowth and Dreamstate. Only your class's conditions are shown. Enabled conditions are evaluated together, so select only those relevant to your comparison.

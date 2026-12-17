@@ -2,7 +2,7 @@
 unpack=unpack or table.unpack
 local S={}; local n=0
 local function load(p) assert(loadfile(p))('SaritusHealCraft',S) end
-for _,p in ipairs({'Core/Init.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Classes/Druid/Data.lua','Classes/Druid/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
+for _,p in ipairs({'Core/Init.lua','Core/Locale.lua','Core/Locale_deDE.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Classes/Druid/Data.lua','Classes/Druid/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
 local function ok(v,msg) n=n+1; assert(v,msg or 'assertion failed') end
 local function near(a,b,msg) ok(math.abs(a-b)<.00001,(msg or 'value')..': '..tostring(a)..' ~= '..tostring(b)) end
 local function spell(key,r) for _,s in ipairs(S.Priest.spells) do if s.key==key and s.rank==r then return s end end error('missing spell') end
@@ -346,4 +346,95 @@ S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='channel'; S.UI:Render
 S.UI:Details(D.Calculate(sm,S.Context(),1,false,rj),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(wg,S.Context(),5),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
 UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo=oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef
 live=S.Scan(); ok(live.class=='PRIEST' and live.classData==S.Priest)
+-- Localization follows the client automatically and supports an independent saved override.
+local savedLocale,savedName,savedClass,savedKnown=GetLocale,C_Spell.GetSpellName,UnitClass,C_SpellBook.IsSpellKnown
+GetLocale=function() return 'deDE' end
+S.db.language='auto'; ok(S.Language()=='deDE' and S.L('Spells')=='Zauber')
+GetLocale=function() return 'enGB' end; ok(S.Language()=='enUS' and S.L('Spells')=='Spells')
+GetLocale=function() return 'frFR' end; ok(S.Language()=='enUS','unsupported locales fall back to English')
+S.db.language='deDE'; ok(S.Language()=='deDE'); S.LoadSettings(); ok(S.db.language=='deDE','saved language survives reload')
+S.db.language='bogus'; S.LoadSettings(); ok(S.db.language=='auto','invalid language resets to auto')
+GetLocale=function() return 'enUS' end
+S.db.language='deDE'
+ok(S.DisplaySpellName(1277370,'Divine Grace')=='Göttliche Anmut')
+ok(S.DisplaySpellName(402174,'Penance')=='Sühne')
+ok(S.DisplaySpellName(408521,'Riptide')=='Springflut')
+ok(S.DisplaySpellName(18562,'Swiftmend')=='Rasche Heilung')
+ok(S.DisplayFmt(12.5,2)=='12,50' and S.Fmt(12.5,2)=='12.50' and S.ParseNumber('12,5')==12.5)
+ok(S.Fold('GROẞE HEILUNG')=='große heilung' and S.Fold('SÜHNE')=='sühne')
+GetLocale=function() return 'deDE' end
+C_Spell.GetSpellName=function(id) if id==g.id then return 'Große Heilung (Clientname)' end return savedName(id) end
+ok(S.DisplaySpellName(g.id,g.name)=='Große Heilung (Clientname)','matching native name takes precedence')
+local savedSetName=C_Item.GetItemSetInfo
+C_Item.GetItemSetInfo=function(id) if id==182 or id==1674 then return 'Gewänder des Gläubigen (Clientname)' end end
+ok(S.SetName(S.Priest.sets[1])=='Gewänder des Gläubigen (Clientname)','native set name')
+ok(S.SetName(S.Priest.sets[4])=='Gewänder des Gläubigen (Clientname) (Alternative)','alternate set remains distinguished')
+S.db.language='enUS'; ok(S.SetName(S.Priest.sets[1])=='Vestments of the Devout','set name follows manual override')
+C_Item.GetItemSetInfo=savedSetName
+
+S.db.language='enUS'; ok(S.DisplaySpellName(g.id,g.name)=='Greater Heal','English override on German client')
+C_Spell.GetSpellName=savedName
+local dict=S.translations.deDE
+for _,classData in pairs(S.classes) do
+  for _,spellData in ipairs(classData.spells) do
+    ok(dict[spellData.name]~=nil,'missing spell name: '..spellData.name)
+    ok(dict[spellData.confidence]~=nil,'missing confidence: '..spellData.confidence)
+    ok(not spellData.condition or dict[spellData.condition]~=nil,'missing condition')
+  end
+  for _,talentData in ipairs(classData.talents) do ok(dict[talentData[2]]~=nil,'missing talent: '..talentData[2]) end
+  for _,setData in ipairs(classData.sets) do
+    ok(dict[setData.name]~=nil,'missing set: '..setData.name)
+    for _,bonus in ipairs(setData.bonuses) do ok(dict[bonus[2]]~=nil,'missing bonus: '..bonus[2]) end
+  end
+  for _,cond in ipairs(classData.conditions or {}) do ok(dict[cond[2]]~=nil,'missing class condition: '..cond[2]) end
+end
+-- Exercise each class and both table views in German, including dialogs,
+-- graph hover, input overrides and TSV export. Numeric rows must not change.
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+  UnitClass=function() return class,class end
+  C_SpellBook.IsSpellKnown=function() return true end
+  S.db.language='enUS'; S.Scan(); if not S.UI.frame:IsShown() then S.UI:Toggle() end
+  S.db.hideUnlearned=false; S.db.highest=false; S.db.hideDominated=false; S.db.conditional=true
+  S.overrides.stats.power=321
+  local english=S.Context(); local before={single=S.Rows(english,'single'),multi=S.Rows(english,'multi')}
+  S.UI.tab='Settings'; S.UI:Render(true)
+  local langButtons=visibleText(S.UI.pool,'button')
+  ok(langButtons['Deutsch'] and langButtons['English'] and langButtons['Automatic'],'language selector')
+  langButtons['Deutsch'].scripts.OnClick()
+  ok(S.db.language=='deDE' and S.UI.tabs.Spells.label:GetText()=='Zauber' and S.UI.tabs.Settings.label:GetText()=='Einstellungen')
+  ok(S.overrides.stats.power==321,'language switch retains overrides')
+  local german=S.Context()
+  for _,view in ipairs({'single','multi'}) do
+    local enRows=before[view]
+    local deRows=S.Rows(german,view)
+    ok(#enRows==#deRows,'translation preserves row count')
+    for i,r in ipairs(deRows) do
+      ok(r.id==enRows[i].id,'translation preserves row identity')
+      near(r.amount,enRows[i].amount,'translation preserves healing')
+      near(r.net,enRows[i].net,'translation preserves mana')
+      near(r.cast,enRows[i].cast,'translation preserves cast time')
+      if r.effectNote and r.spell.key~='innervate' then ok(dict[r.effectNote]~=nil,'missing effect note: '..r.effectNote) end
+    end
+    S.db.view=view
+    for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'German render '..class..' '..view..' '..tab) end
+    for _,r in ipairs(deRows) do S.UI:Details(r,german); ok(S.UI.details:IsShown()); S.UI.details:Hide() end
+    local export=S.ExportSpells(german,deRows)
+    ok(export:find('Zauber\tRang\tZiele',1,true),'German export headers')
+  end
+  local diag=S.DiagnosticText(german); ok(diag:find('Talente:',1,true) and diag:find('Hilfreiche Auren:',1,true),'German diagnostics')
+  S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
+  for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
+    dot.scripts.OnEnter(dot); ok(S.UI.pool.dotHover:IsShown(),'German tooltip visible'); dot.scripts.OnLeave(dot); break
+  end end
+  S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
+  S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button')
+  ok(langButtons['Diagnose kopieren'] and langButtons['Alle Zauberdaten kopieren'])
+  langButtons['Diagnose kopieren'].scripts.OnClick(); ok(S.UI.copyFrame.title:GetText()=='Charakterdiagnose'); S.UI.copyFrame:Hide()
+  langButtons['English'].scripts.OnClick(); ok(S.UI.tabs.Spells.label:GetText()=='Spells')
+  S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button'); langButtons['Automatic'].scripts.OnClick()
+  ok(S.db.language=='auto' and S.UI.tabs.Spells.label:GetText()=='Zauber','automatic switch follows German client')
+  S.UI.frame:Hide()
+end
+GetLocale,C_Spell.GetSpellName,UnitClass,C_SpellBook.IsSpellKnown=savedLocale,savedName,savedClass,savedKnown
+S.db.language='auto'; S.Scan()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

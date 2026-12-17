@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: SaritusHealCraft
 ## Notes: Forever healing and spell-rank theorycrafting. Out of combat only.
+## Notes-deDE: Forever-Heilungsrechner und Zauberrangvergleich. Nur außerhalb des Kampfes.
 ## Author: Saritus
 ## Version: @project-version@
 ## X-Curse-Project-ID: 1875452
@@ -10,6 +11,8 @@
 ## IconTexture: Interface\Icons\Spell_Holy_GreaterHeal
 ## Category: Combat
 Core\Init.lua
+Core\Locale.lua
+Core\Locale_deDE.lua
 Classes\Priest\Data.lua
 Classes\Shaman\Data.lua
 Classes\Shaman\Mechanics.lua

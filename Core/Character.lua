@@ -1,7 +1,8 @@
 local _, S=...
+local L,T=S.L,S.T
 local function safe(f,...) return S.Safe(f,...) end
 local function num(f,...) return S.Num(f,...) end
-local function warn(c,s) c.warnings[#c.warnings+1]=s end
+local function warn(c,s) c.warnings[#c.warnings+1]=L(s) end
 local function stat(index) local _,v=safe(UnitStat,'player',index); return S.Number(v) and v or nil end
 local function known(id)
   local b=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
@@ -16,10 +17,10 @@ local traitIDs={aegis=130569,binding=130585,litany=130584,penance=130563,mending
 local function scanTalents(c)
   local traitIDs=c.classData.traitIDs or traitIDs
   local P=c.classData; local result,seen,details={},{},{}
-  local byID,byName={},{}
+  local byID,byName,names={},{},{}
   for _,t in ipairs(P.talents) do
-    result[t[1]]=0; byName[t[2]:lower()]=t; if t[5] then byName[t[5]:lower()]=t end
-    for _,id in ipairs(t[4]) do byID[id]=t; local name=S.SpellName(id); if name then byName[name:lower()]=t end end
+    result[t[1]]=0; byName[S.Fold(t[2])]=t; if t[5] then byName[S.Fold(t[5])]=t end; local german=S.translations.deDE[t[2]]; if german then byName[S.Fold(german)]=t end
+    for _,id in ipairs(t[4]) do byID[id]=t; local name=S.SpellName(id); if name then byName[S.Fold(name)]=t end end
     if traitIDs[t[1]] then byID[traitIDs[t[1]]]=t end
   end
   local g=num(C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup)
@@ -38,9 +39,9 @@ local function scanTalents(c)
           local id=d and d.spellID
           local name=d and (d.overrideName or (id and S.SpellName(id)))
           local r=n.activeRank or (n.activeEntry and n.activeEntry.rank) or n.currentRank or n.ranksPurchased or 0
-          local match=(name and byName[name:lower()]) or byID[id] or byID[nid] or byID[entry]
-          if match then result[match[1]]=math.max(result[match[1]],S.Clamp(tonumber(r) or 0,0,match[3])); seen[match[1]]=true end
-          if r>0 then details[#details+1]=string.format('%s rank %s (node %s, spell %s)%s',name or '?',r,nid,tostring(id),match and ' -> '..match[1] or '') end
+          local match=(name and byName[S.Fold(name)]) or byID[id] or byID[nid] or byID[entry]
+          if match then result[match[1]]=math.max(result[match[1]],S.Clamp(tonumber(r) or 0,0,match[3])); seen[match[1]]=true; if name then names[match[1]]=name end end
+          if r>0 then details[#details+1]=T('%s rank %s (node %s, spell %s)%s',match and S.TalentName(match,names) or name or '?',r,nid,tostring(id),match and ' -> '..match[1] or '') end
         end
       end
     end
@@ -49,15 +50,15 @@ local function scanTalents(c)
   if not next(seen) and type(GetNumTalentTabs)=='function' and type(GetTalentInfo)=='function' then
     for tree=1,(num(GetNumTalentTabs) or 0) do for idx=1,(num(GetNumTalents,tree) or 0) do
       local name,_,_,_,r=safe(GetTalentInfo,tree,idx)
-      local match=type(name)=='string' and byName[name:lower()]
-      if match then result[match[1]]=S.Clamp(tonumber(r) or 0,0,match[3]); seen[match[1]]=true end
+      local match=type(name)=='string' and byName[S.Fold(name)]
+      if match then result[match[1]]=S.Clamp(tonumber(r) or 0,0,match[3]); seen[match[1]]=true; if name then names[match[1]]=name end end
     end end
   end
   for _,s in ipairs(P.spells) do if s.talent and c.known[s.id] then result[s.talent]=1; seen[s.talent]=true end end
   local missing={}
-  for _,t in ipairs(P.talents) do if not seen[t[1]] then missing[#missing+1]=t[2] end end
-  if #missing>0 and c.level>=10 then warn(c,'Some talents were not recognized: '..table.concat(missing,', ')..'. Some results may be incomplete.') end
-  c.talentSeen=seen; c.traitDetails=details; c.configID=config; c.talents=result
+  for _,t in ipairs(P.talents) do if not seen[t[1]] then missing[#missing+1]=S.TalentName(t) end end
+  if #missing>0 and c.level>=10 then warn(c,T('Some talents were not recognized: %s. Some results may be incomplete.',table.concat(missing,', '))) end
+  c.talentSeen=seen; c.talentNames=names; c.traitDetails=details; c.configID=config; c.talents=result
 end
 local function scanEquipment(c)
   c.sets={}; c.equipment={}; local fingerprint={}
@@ -140,7 +141,7 @@ function S.Scan()
   c.spirit=stat(5); c.intellect=stat(4); c.mana=num(UnitPowerMax,'player',0)
   c.baseMana=num(UnitBaseMana,'player')
   local regen,casting=safe(GetManaRegen); c.regen=S.Number(regen) and regen*5 or nil; c.castingRegen=S.Number(casting) and casting*5 or nil
-  for _,k in ipairs({'power','crit','haste','spirit','intellect','mana'}) do if not S.Number(c[k]) then warn(c,'Missing live '..k..'; using 0; refresh character data.'); c[k]=0 end end
+  for _,k in ipairs({'power','crit','haste','spirit','intellect','mana'}) do if not S.Number(c[k]) then warn(c,T('Missing live %s; using 0; refresh character data.',k)); c[k]=0 end end
   for _,s in ipairs(data.spells) do c.known[s.id]=known(s.id) end
   scanTalents(c); scanEquipment(c); scanAuras(c)
   if class=='DRUID' then c.omen=known(16864); if c.omen==nil then c.omen=c.level>=20 end end
@@ -253,14 +254,14 @@ function S.Context()
   return c
 end
 function S.DiagnosticText(c)
-  if not c then return 'No character snapshot.' end
-  local lines={'SaritusHealCraft '..S.version,'Client build: '..tostring(c.build)..' | interface '..tostring(c.toc),'Data: '..S.dataBuild,'Class '..c.class..' | Level '..c.level..' | race '..tostring(c.race)..' | config '..tostring(c.configID)}
+  if not c then return L('No character snapshot.') end
+  local lines={'SaritusHealCraft '..L(S.version),T('Client build: %s | interface %s',tostring(c.build),tostring(c.toc)),T('Data: %s',L(S.dataBuild)),T('Class %s | Level %s | race %s | config %s',c.class,tostring(c.level),tostring(c.race),tostring(c.configID))}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   local function showInputs(label,values)
     local parts={}; for _,key in ipairs({'level','power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do
       parts[#parts+1]=key..'='..tostring((values or {})[key])
     end
-    lines[#lines+1]=label..': '..table.concat(parts,' | ')
+    lines[#lines+1]=L(label)..': '..table.concat(parts,' | ')
   end
   showInputs('Detected live stats (raw API)',c.detectedStats)
   showInputs('Selected snapshot stats (before overrides)',c.snapshotStats)
@@ -269,35 +270,35 @@ function S.DiagnosticText(c)
     local keys={}; for key in pairs(overrides[group] or {}) do keys[#keys+1]=key end; table.sort(keys)
     for _,key in ipairs(keys) do parts[#parts+1]=group..'.'..key..'='..tostring(overrides[group][key]) end
   end
-  lines[#lines+1]='Active temporary overrides: '..(#parts>0 and table.concat(parts,' | ') or 'none')
-  lines[#lines+1]='API timing/cost: '..tostring(c.useAPI)..' | baseline valid: '..tostring(c.baselineValid)
-  lines[#lines+1]='Requested buffs: '..tostring(c.settings.includeBuffs)..' | actual snapshot: '..tostring(c.snapshotSource)..' | API cost: '..tostring(c.useAPICost)..' | API cast: '..tostring(c.useAPITiming)
+  lines[#lines+1]=T('Active temporary overrides: %s',#parts>0 and table.concat(parts,' | ') or L('none'))
+  lines[#lines+1]=T('API timing/cost: %s | baseline valid: %s',tostring(c.useAPI),tostring(c.baselineValid))
+  lines[#lines+1]=T('Requested buffs: %s | actual snapshot: %s | API cost: %s | API cast: %s',tostring(c.settings.includeBuffs),L(tostring(c.snapshotSource)),tostring(c.useAPICost),tostring(c.useAPITiming))
   local school=c.classData.critLabel or 'Holy'
-  lines[#lines+1]='Raw client '..school..' crit: '..tostring(c.rawCrit)..' | effective '..school..' crit: '..tostring(c.crit)..' | talent adjustment: '..tostring(c.holyCritDelta)..' | automatic mode: '..tostring(c.holyCritResolved)..' ('..tostring(c.holyCritReason)..')'
+  lines[#lines+1]=T('Raw client %s crit: %s | effective %s crit: %s | talent adjustment: %s | automatic mode: %s (%s)',L(school),tostring(c.rawCrit),L(school),tostring(c.crit),tostring(c.holyCritDelta),L(tostring(c.holyCritResolved)),L(tostring(c.holyCritReason)))
   local schools={}; for i=2,7 do schools[#schools+1]=i..'='..tostring((c.critSchools or {})[i]) end
-  lines[#lines+1]='Client school crit: '..table.concat(schools,' | ')
-  lines[#lines+1]='Expected set mana return per eligible cast: '..tostring(c.manaProc)
-  lines[#lines+1]='Set pieces and modeled bonuses:'
-  for _,set in ipairs(c.classData.sets) do lines[#lines+1]=set.name..': '..tostring(c.sets[set.key] or 0)..' pieces' end
+  lines[#lines+1]=T('Client school crit: %s',table.concat(schools,' | '))
+  lines[#lines+1]=T('Expected set mana return per eligible cast: %s',tostring(c.manaProc))
+  lines[#lines+1]=L('Set pieces and modeled bonuses:')
+  for _,set in ipairs(c.classData.sets) do lines[#lines+1]=T('%s: %s pieces',S.SetName(set),tostring(c.sets[set.key] or 0)) end
   for _,key in ipairs({'hp','spirit','mp5','proc','cooldown'}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
   local conditions={}; local allowed={}; if c.classData.conditions then for _,a in ipairs(c.classData.conditions) do allowed[a[1]]=true end end; for key,value in pairs(c.conditions or {}) do if value and (c.classData.conditions and allowed[key] or not c.classData.conditions and key~='riptide' and key~='swiftness' and key~='clearcast' and key~='naturegrace' and key~='druidRejuv' and key~='regrowthDirect' and key~='dreamstate') then conditions[#conditions+1]=key end end; table.sort(conditions)
-  lines[#lines+1]='Conditional rows: '..tostring(c.settings.conditional)..' | selected conditions: '..table.concat(conditions,', ')
-  lines[#lines+1]='Downranking: 17-level grace, 5% decay, 10% floor (fixed model)'
+  lines[#lines+1]=T('Conditional rows: %s | selected conditions: %s',tostring(c.settings.conditional),table.concat(conditions,', '))
+  lines[#lines+1]=L('Downranking: 17-level grace, 5% decay, 10% floor (fixed model)')
   if c.class=='SHAMAN' then
-    lines[#lines+1]='Shaman tuning: '..tostring(c.shamanTuning)..' | '..tostring(c.tuningSource)
-    lines[#lines+1]='Equipped relic: '..tostring(c.relicID)
+    lines[#lines+1]=T('Shaman tuning: %s | %s',tostring(c.shamanTuning),L(tostring(c.tuningSource)))
+    lines[#lines+1]=T('Equipped relic: %s',tostring(c.relicID))
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
   elseif c.class=='DRUID' then
-    lines[#lines+1]='Druid data: '..tostring(c.tuningSource)
-    lines[#lines+1]='Equipped idol: '..tostring(c.relicID)..' | Base mana: '..tostring(c.baseMana or S.Druid.baseMana[c.level])
-    lines[#lines+1]='Spirit-based MP5: '..tostring(c.spiritRegen)..' | Omen of Clarity: '..tostring(c.omen)..' | Clearcasting: '..tostring(c.liveFreeCast)..' | Nature\'s Swiftness: '..tostring(c.liveInstantCast)..' | Nature\'s Grace: '..tostring(c.liveNatureGrace)
+    lines[#lines+1]=T('Druid data: %s',L(tostring(c.tuningSource)))
+    lines[#lines+1]=T('Equipped idol: %s | Base mana: %s',tostring(c.relicID),tostring(c.baseMana or S.Druid.baseMana[c.level]))
+    lines[#lines+1]=T("Spirit-based MP5: %s | Omen of Clarity: %s | Clearcasting: %s | Nature's Swiftness: %s | Nature's Grace: %s",tostring(c.spiritRegen),tostring(c.omen),tostring(c.liveFreeCast),tostring(c.liveInstantCast),tostring(c.liveNatureGrace))
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
-  else lines[#lines+1]='Discipline tuning: '..tostring(c.disciplineTuning)..' | '..tostring(c.tuningSource) end
-  for _,w in ipairs(c.warnings) do lines[#lines+1]='WARNING: '..w end
-  lines[#lines+1]='Talents:'; for _,t in ipairs(c.classData.talents) do lines[#lines+1]=t[2]..': '..c.talents[t[1]]..'/'..t[3] end
-  lines[#lines+1]='Traits read from client:'; for _,v in ipairs(c.traitDetails) do lines[#lines+1]=v end
-  lines[#lines+1]='Equipment:'; for _,v in ipairs(c.equipment) do lines[#lines+1]=v.slot..' : '..v.id..' '..(v.name or '?')..' set '..tostring(v.set) end
-  lines[#lines+1]='Helpful auras:'; for _,v in ipairs(c.auras) do lines[#lines+1]=tostring(v.id)..' '..v.name end
-  lines[#lines+1]='Spell rank IDs / known / API cost / cast:'; for _,s in ipairs(c.classData.spells) do local a=c.api[s.id] or {}; lines[#lines+1]=s.name..' R'..s.rank..' '..s.id..' '..tostring(c.known[s.id])..' '..tostring(a.cost)..' '..tostring(a.cast) end
+  else lines[#lines+1]=T('Discipline tuning: %s | %s',tostring(c.disciplineTuning),L(tostring(c.tuningSource))) end
+  for _,w in ipairs(c.warnings) do lines[#lines+1]=T('WARNING: %s',w) end
+  lines[#lines+1]=L('Talents:'); for _,t in ipairs(c.classData.talents) do lines[#lines+1]=S.TalentName(t,c.talentNames)..': '..c.talents[t[1]]..'/'..t[3] end
+  lines[#lines+1]=L('Traits read from client:'); for _,v in ipairs(c.traitDetails) do lines[#lines+1]=v end
+  lines[#lines+1]=L('Equipment:'); for _,v in ipairs(c.equipment) do lines[#lines+1]=T('%s : %s %s set %s',tostring(v.slot),tostring(v.id),v.name or '?',tostring(v.set)) end
+  lines[#lines+1]=L('Helpful auras:'); for _,v in ipairs(c.auras) do lines[#lines+1]=tostring(v.id)..' '..v.name end
+  lines[#lines+1]=L('Spell rank IDs / known / API cost / cast:'); for _,s in ipairs(c.classData.spells) do local a=c.api[s.id] or {}; lines[#lines+1]=S.SpellRank(s)..' '..s.id..' '..tostring(c.known[s.id])..' '..tostring(a.cost)..' '..tostring(a.cast) end
   return table.concat(lines,'\n')
 end

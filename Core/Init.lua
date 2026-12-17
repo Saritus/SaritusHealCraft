@@ -1,7 +1,7 @@
 local addonName, S = ...
 S.interface = 16001
 S.dataBuild = '1.60.1.71427 / Dec 11 hotfix; Dec 12 announced tuning detected from client; Druid Dec 2026'
-S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
+S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
 function S.Copy(t)
   if type(t) ~= 'table' then return t end
   local r = {}; for k,v in pairs(t) do r[k] = S.Copy(v) end; return r
@@ -31,11 +31,12 @@ end
 S.version = S.ResolveVersion(addonName)
 function S.Num(f,...) local v=S.Safe(f,...); if S.Number(v) then return v end end
 function S.Combat() return InCombatLockdown and InCombatLockdown() end
-function S.Msg(t) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage('|cff76bfa9SHC|r: '..t) end end
+function S.Msg(t) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage('|cff76bfa9SHC|r: '..(S.L and S.L(t) or t)) end end
 function S.LoadSettings()
   SaritusHealCraftDB=type(SaritusHealCraftDB)=='table' and SaritusHealCraftDB or {}
   S.db=SaritusHealCraftDB
   for k,v in pairs(S.defaults) do if type(S.db[k])~=type(v) then S.db[k]=v end end
+  if S.db.language~="auto" and S.db.language~="enUS" and S.db.language~="deDE" then S.db.language="auto" end
   S.db.scale=S.Clamp(S.db.scale,.7,1.3); S.db.width=S.Clamp(S.db.width,780,1500); S.db.height=S.Clamp(S.db.height,510,1000)
   -- Discard obsolete calculation-repair preferences from earlier releases.
   for _,k in ipairs({"rankGrace","rankFloor","rankDecay","rankPenalty","lowPenalty","holyCritMode","expectedProcs","rankOverrides"}) do S.db[k]=nil end

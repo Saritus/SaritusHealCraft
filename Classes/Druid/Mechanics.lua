@@ -111,7 +111,7 @@ function D.Calculate(s,c,targets,condition,source)
     if source.key=='regrowth' then a.coef=source.tickCoefficient*h.ticks; a.base=source.hotBase/source.ticks*h.ticks end
     a.penalty=h.penalty; a.crit=S.Clamp(c.crit,0,100)/100
     a.ticks=0; a.duration=0; a.first=nil; a.last=nil
-    variant=S.SpellName(source.id,source.name)..' R'..source.rank
+    variant=S.SpellRank(source)
     group=s.key..':'..source.key; compareRank=source.rank
     eligibleRow=eligibleRow and eligible(source,c)
     cd=math.max(0,cd-(e.swiftCD or 0)-(rel.swiftCD or 0))
@@ -159,7 +159,7 @@ function D.Calculate(s,c,targets,condition,source)
       local factor=condition and k.dreamstate and .2*rank(t,'dreamstate') or 1
       manaGain=math.max(0,spirit*5*(s.duration/5)*factor)
     end
-    resourceNote='Estimated gross spirit-based mana regenerated over 20 sec; excludes passive MP5 and mana cost. Actual benefit depends on casting, remaining mana and target. '..(manaGain==nil and 'Clean mana regeneration snapshot unavailable.' or '')
+    resourceNote=S.L('Estimated gross spirit-based mana regenerated over 20 sec; excludes passive MP5 and mana cost. Actual benefit depends on casting, remaining mana and target. ')..(manaGain==nil and S.L('Clean mana regeneration snapshot unavailable.') or '')
   end
   local category=res and 'resource' or swift and 'dependent' or s.kind=='channel' and 'channel' or s.kind=='hot' and 'hot' or s.kind=='hybrid' and 'hybrid' or 'direct'
   local casts=net>0 and math.floor(c.mana/net) or nil

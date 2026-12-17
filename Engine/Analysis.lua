@@ -21,15 +21,17 @@ function S.Filter(rows,q)
   end
   local out={}; local _,dom=S.Frontier(rows)
   for _,r in ipairs(rows) do
-    local needle=q.search and q.search:lower() or ''
-    if (not q.hideUnlearned or r.eligible) and (not q.highest or (r.comparisonRank or r.rank)==(maxrank[r.rankGroup or r.spell.key] or anyrank[r.rankGroup or r.spell.key])) and (not q.hideDominated or not dom[r.id]) and (needle=='' or (r.name..' '..(r.localized or '')..' '..r.rank..' '..(r.variant or '')):lower():find(needle,1,true)) then out[#out+1]=r end
+    local needle=q.search and S.Fold(q.search) or ''
+    if (not q.hideUnlearned or r.eligible) and (not q.highest or (r.comparisonRank or r.rank)==(maxrank[r.rankGroup or r.spell.key] or anyrank[r.rankGroup or r.spell.key])) and (not q.hideDominated or not dom[r.id]) and (needle=='' or S.Fold(r.name..' R'..r.rank..' '..S.RowName(r)..' R'..r.rank..' '..(S.translations.deDE[r.name] or r.name)..' R'..r.rank..' '..r.rank..' '..(S.RowVariant(r) or '')):find(needle,1,true)) then out[#out+1]=r end
   end
   return out
 end
 function S.Sort(rows,q)
   table.sort(rows,function(a,b)
-    if q.grouped and a.name~=b.name then return a.name<b.name end
+    local an,bn=S.Fold(S.RowName(a)),S.Fold(S.RowName(b))
+    if q.grouped and an~=bn then return an<bn end
     local av,bv=a[q.sort],b[q.sort]
+    if q.sort=='name' then av,bv=an,bn end
     if av==nil or bv==nil then if av~=bv then return av~=nil end
     elseif av~=bv then if q.descending then return av>bv else return av<bv end end
     if a.name~=b.name then return a.name<b.name end

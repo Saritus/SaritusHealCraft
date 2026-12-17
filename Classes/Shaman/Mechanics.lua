@@ -36,8 +36,8 @@ function H.DetectTuning(c)
       end
     end
   end
-  if new>0 and old==0 then return true,'Live Tidal Focus / Purification evidence ('..new..' matches)' end
-  if old>0 and new==0 then return false,'Live Tidal Focus / Purification evidence ('..old..' pre-maintenance matches)' end
+  if new>0 and old==0 then return true,S.T('Live Tidal Focus / Purification evidence (%d matches)',new) end
+  if old>0 and new==0 then return false,S.T('Live Tidal Focus / Purification evidence (%d pre-maintenance matches)',old) end
   -- A cooldown description is not sufficient evidence for server changes; no date guess.
   return false,old+new>0 and 'Conflicting live tuning signals; pre-maintenance model' or 'No decisive tuning signal; pre-maintenance model'
 end

@@ -26,7 +26,7 @@ end
 function W.ButtonState(b,text,fn,active)
   if b.sortBars then for _,bar in ipairs(b.sortBars) do bar:Hide() end end
   b.label:ClearAllPoints(); b.label:SetPoint('LEFT',8,0); b.label:SetPoint('RIGHT',-8,0)
-  b.label:SetText(text); b.label:SetTextColor(unpack(active and W.color.accent or W.color.text)); b.baseColor=active and {.15,.23,.22,1} or W.color.panel
+  b.label:SetText(S.L(text)); b.label:SetTextColor(unpack(active and W.color.accent or W.color.text)); b.baseColor=active and {.15,.23,.22,1} or W.color.panel
   b:SetBackdropColor(unpack(b.baseColor)); b:SetBackdropBorderColor(unpack(active and W.color.accent or W.color.edge)); b:SetScript('OnClick',fn)
 end
 -- Native solid textures form a tiny triangle without relying on glyph coverage.
@@ -67,7 +67,7 @@ function W.Take(pool,kind)
   list[i]=f; return f
 end
 function W.Text(pool,x,y,w,h,text,color,size,align,wrap)
-  local f=W.Take(pool,'text'); W.Place(f,pool.parent,x,y,w,h); local t=f.label; t:SetText(text or ''); t:SetTextColor(unpack(color or W.color.text)); t:SetJustifyH(align or 'LEFT'); t:SetJustifyV(wrap and 'TOP' or 'MIDDLE'); t:SetWordWrap(wrap and true or false)
+  local f=W.Take(pool,'text'); W.Place(f,pool.parent,x,y,w,h); local t=f.label; t:SetText(S.L(text or '')); t:SetTextColor(unpack(color or W.color.text)); t:SetJustifyH(align or 'LEFT'); t:SetJustifyV(wrap and 'TOP' or 'MIDDLE'); t:SetWordWrap(wrap and true or false)
   local path=t:GetFont(); t:SetFont(path,size or 12,''); return f
 end
 function W.Button(pool,x,y,w,h,text,fn,active)
@@ -76,7 +76,7 @@ end
 function W.Edit(pool,x,y,w,h,value,fn,placeholder)
   local f=W.Take(pool,'edit'); W.Place(f,pool.parent,x,y,w,h); f:SetScript('OnTextChanged',nil); f:SetText(tostring(value or '')); f:SetCursorPosition(0)
   f:SetScript('OnEnterPressed',function(self) local v=self:GetText(); self:ClearFocus(); fn(v) end)
-  f:SetScript('OnEditFocusLost',nil); if placeholder then f:SetScript('OnEnter',function(self) GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(placeholder); GameTooltip:Show() end); f:SetScript('OnLeave',function() GameTooltip:Hide() end) else f:SetScript('OnEnter',nil); f:SetScript('OnLeave',nil) end; return f
+  f:SetScript('OnEditFocusLost',nil); if placeholder then f:SetScript('OnEnter',function(self) GameTooltip:SetOwner(self,'ANCHOR_RIGHT'); GameTooltip:SetText(S.L(placeholder)); GameTooltip:Show() end); f:SetScript('OnLeave',function() GameTooltip:Hide() end) else f:SetScript('OnEnter',nil); f:SetScript('OnLeave',nil) end; return f
 end
 function W.Rect(pool,x,y,w,h,color)
   local f=W.Take(pool,'line'); W.Place(f,pool.parent,x,y,w,h); f.tex:SetRotation(0); f.tex:SetColorTexture(unpack(color or W.color.edge)); return f

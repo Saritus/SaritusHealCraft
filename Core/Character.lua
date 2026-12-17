@@ -93,6 +93,12 @@ local function scanAuras(c)
       if id==10060 then c.infusion=true end
       if id==16188 and c.class=='SHAMAN' then c.liveInstantCast=true end
       if id==14751 or name=='Inner Focus' then c.liveFreeCast=true end
+      if c.class=='DRUID' then
+        if id==16870 then c.liveFreeCast=true end
+        if id==17116 then c.liveInstantCast=true end
+        if id==16886 then c.liveNatureGrace=true end
+        if id==29166 then c.liveInnervate=true end
+      end
     end
   end
 end
@@ -137,6 +143,7 @@ function S.Scan()
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana'}) do if not S.Number(c[k]) then warn(c,'Missing live '..k..'; using 0; refresh character data.'); c[k]=0 end end
   for _,s in ipairs(data.spells) do c.known[s.id]=known(s.id) end
   scanTalents(c); scanEquipment(c); scanAuras(c)
+  if class=='DRUID' then c.omen=known(16864); if c.omen==nil then c.omen=c.level>=20 end end
   for _,s in ipairs(data.spells) do
     if c.known[s.id] then
       local costs=safe(C_Spell and C_Spell.GetSpellPowerCost,s.id)
@@ -148,7 +155,7 @@ function S.Scan()
     end
   end
   c.setEffects=setEffects(data,c.sets)
-  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) else c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) end
+  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) elseif class=='PRIEST' then c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) else c.tuningSource='Forever Druid rank data / December combat-log research' end
   c.fingerprint=c.fingerprint..':tuning='..tostring(class=='SHAMAN' and c.shamanTuning or c.disciplineTuning)
   if #c.auras==0 and not c.auraUnavailable then S.baseline=S.Copy(c); S.baseline.classData=data end
   S.live=c; return c
@@ -195,7 +202,7 @@ function S.Context()
   c.warnings=S.Copy(live.warnings)
   if not q.includeBuffs then
     if not baselineValid then warn(c,'Unbuffed baseline unavailable for this gear/talent configuration. Showing live stats; remove buffs then capture baseline.')
-    else c.infusion=false; c.liveFreeCast=false; c.liveInstantCast=false; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
+    else c.infusion=false; c.liveFreeCast=false; c.liveInstantCast=false; c.liveNatureGrace=false; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
   end
   for k,v in pairs(o.talents) do c.talents[k]=v end
   local old=setEffects(c.classData,b.sets); local new=setEffects(c.classData,b.sets,o.sets)
@@ -209,6 +216,8 @@ function S.Context()
     -- Tidal Mastery is healing-specific, not a generic Nature-school crit aura.
     c.rawCrit=b.crit; c.holyCritDelta=c.talents.tidalMastery or 0; c.holyCritResolved='separate'; c.holyCritReason='Tidal Mastery (healing-specific)'
     c.crit=b.crit+c.holyCritDelta+(c.intellect-b.intellect)/54+((c.talents.thundering or 0)-(b.talents.thundering or 0))
+  elseif c.class=='DRUID' then
+    c.classData.ApplyStats(c,b,old,new,o.stats)
   else
   c.power=b.power+new.hp-old.hp + (c.spirit*(c.talents.guidance or 0)-b.spirit*(b.talents.guidance or 0))*.05
   local oldMental=1+.02*(b.talents.mentalStrength or 0); local newMental=1+.02*(c.talents.mentalStrength or 0)
@@ -218,10 +227,12 @@ function S.Context()
   c.crit=crit+(c.intellect-b.intellect)/59.2
   end
   c.mana=math.max(0,b.mana+(c.intellect-b.intellect)*15)
+  if c.class=='DRUID' then c.mana=math.max(0,b.mana+math.max(0,c.intellect-20)*15+math.min(20,c.intellect)-math.max(0,b.intellect-20)*15-math.min(20,b.intellect)+(o.stats.level and (c.baseMana-(b.baseMana or S.Druid.baseMana[b.level])) or 0)) end
   for _,k in ipairs({'power','crit','mana'}) do if o.stats[k]~=nil then c[k]=o.stats[k] end end
   c.power=math.max(0,c.power); c.crit=S.Clamp(c.crit,0,100)
   c.manaProc=new.proc; c.cooldownReduction=new.cooldown; c.setEffects=new
   c.regen=(b.regen or 0)+(new.mp5-old.mp5); c.castingRegen=(b.castingRegen or 0)+(new.mp5-old.mp5)
+  if c.class=='DRUID' then c.classData.ApplyRegen(c,b,old,new) end
   -- The selected snapshot owns both its stats and its API spell values. Even when
   -- the unbuffed request falls back to live data, those live values are consistent.
   -- Power, crit, spirit, intellect and mana overrides do not change fixed costs.
@@ -269,12 +280,17 @@ function S.DiagnosticText(c)
   lines[#lines+1]='Set pieces and modeled bonuses:'
   for _,set in ipairs(c.classData.sets) do lines[#lines+1]=set.name..': '..tostring(c.sets[set.key] or 0)..' pieces' end
   for _,key in ipairs({'hp','spirit','mp5','proc','cooldown'}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
-  local conditions={}; local allowed={}; if c.classData.conditions then for _,a in ipairs(c.classData.conditions) do allowed[a[1]]=true end end; for key,value in pairs(c.conditions or {}) do if value and (c.classData.conditions and allowed[key] or not c.classData.conditions and key~='riptide' and key~='swiftness') then conditions[#conditions+1]=key end end; table.sort(conditions)
+  local conditions={}; local allowed={}; if c.classData.conditions then for _,a in ipairs(c.classData.conditions) do allowed[a[1]]=true end end; for key,value in pairs(c.conditions or {}) do if value and (c.classData.conditions and allowed[key] or not c.classData.conditions and key~='riptide' and key~='swiftness' and key~='clearcast' and key~='naturegrace' and key~='druidRejuv' and key~='regrowthDirect' and key~='dreamstate') then conditions[#conditions+1]=key end end; table.sort(conditions)
   lines[#lines+1]='Conditional rows: '..tostring(c.settings.conditional)..' | selected conditions: '..table.concat(conditions,', ')
   lines[#lines+1]='Downranking: 17-level grace, 5% decay, 10% floor (fixed model)'
   if c.class=='SHAMAN' then
     lines[#lines+1]='Shaman tuning: '..tostring(c.shamanTuning)..' | '..tostring(c.tuningSource)
     lines[#lines+1]='Equipped relic: '..tostring(c.relicID)
+    for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
+  elseif c.class=='DRUID' then
+    lines[#lines+1]='Druid data: '..tostring(c.tuningSource)
+    lines[#lines+1]='Equipped idol: '..tostring(c.relicID)..' | Base mana: '..tostring(c.baseMana or S.Druid.baseMana[c.level])
+    lines[#lines+1]='Spirit-based MP5: '..tostring(c.spiritRegen)..' | Omen of Clarity: '..tostring(c.omen)..' | Clearcasting: '..tostring(c.liveFreeCast)..' | Nature\'s Swiftness: '..tostring(c.liveInstantCast)..' | Nature\'s Grace: '..tostring(c.liveNatureGrace)
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
   else lines[#lines+1]='Discipline tuning: '..tostring(c.disciplineTuning)..' | '..tostring(c.tuningSource) end
   for _,w in ipairs(c.warnings) do lines[#lines+1]='WARNING: '..w end

@@ -1,6 +1,6 @@
 local addonName, S = ...
 S.interface = 16001
-S.dataBuild = '1.60.1.71427 / Dec 11 hotfix; Dec 12 announced tuning detected from client'
+S.dataBuild = '1.60.1.71427 / Dec 11 hotfix; Dec 12 announced tuning detected from client; Druid Dec 2026'
 S.defaults = { includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
 function S.Copy(t)
   if type(t) ~= 'table' then return t end

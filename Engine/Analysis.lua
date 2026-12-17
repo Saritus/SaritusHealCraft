@@ -15,14 +15,14 @@ end
 function S.Filter(rows,q)
   local maxrank={}; local anyrank={}
   for _,r in ipairs(rows) do
-    local key=r.spell.key
-    anyrank[key]=math.max(anyrank[key] or 0,r.rank)
-    if r.eligible then maxrank[key]=math.max(maxrank[key] or 0,r.rank) end
+    local key=r.rankGroup or r.spell.key; local rank=r.comparisonRank or r.rank
+    anyrank[key]=math.max(anyrank[key] or 0,rank)
+    if r.eligible then maxrank[key]=math.max(maxrank[key] or 0,rank) end
   end
   local out={}; local _,dom=S.Frontier(rows)
   for _,r in ipairs(rows) do
     local needle=q.search and q.search:lower() or ''
-    if (not q.hideUnlearned or r.eligible) and (not q.highest or r.rank==(maxrank[r.spell.key] or anyrank[r.spell.key])) and (not q.hideDominated or not dom[r.id]) and (needle=='' or (r.name..' '..(r.localized or '')..' '..r.rank):lower():find(needle,1,true)) then out[#out+1]=r end
+    if (not q.hideUnlearned or r.eligible) and (not q.highest or (r.comparisonRank or r.rank)==(maxrank[r.rankGroup or r.spell.key] or anyrank[r.rankGroup or r.spell.key])) and (not q.hideDominated or not dom[r.id]) and (needle=='' or (r.name..' '..(r.localized or '')..' '..r.rank..' '..(r.variant or '')):lower():find(needle,1,true)) then out[#out+1]=r end
   end
   return out
 end
@@ -35,7 +35,8 @@ function S.Sort(rows,q)
     if a.name~=b.name then return a.name<b.name end
     if a.rank~=b.rank then return a.rank<b.rank end
     if a.targets~=b.targets then return a.targets<b.targets end
-    return not a.condition and b.condition
+    if a.condition~=b.condition then return not a.condition end
+    return tostring(a.id)<tostring(b.id)
   end); return rows
 end
 function S.Leaders(rows,category)

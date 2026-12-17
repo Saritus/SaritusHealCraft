@@ -4,7 +4,7 @@
 
 SaritusHealCraft helps you decide which healing spells and ranks to use before a raid. It compares expected healing, mana costs, cast times, healing per second (HPS) and healing per mana (HPM) using your character's actual statistics, talents, equipment and supported set bonuses.
 
-SHC supports Priests and Shamans from levels 1–60. It automatically detects your class and selects the corresponding healing spells, talents and equipment effects. Its primary focus is level 60. It is an out-of-combat preparation tool, not a healing assistant or combat overlay. It does not cast spells, change action bars or require ElvUI. No additional addons are needed.
+SHC supports Priests, Shamans and Druids from levels 1–60. It automatically detects your class and selects the corresponding healing spells, talents and equipment effects. Its primary focus is level 60. It is an out-of-combat preparation tool, not a healing assistant or combat overlay. It does not cast spells, change action bars or require ElvUI. No additional addons are needed.
 
 [CurseForge](https://www.curseforge.com/wow/addons/saritushealcraft) · [GitHub](https://github.com/Saritus/SaritusHealCraft) · [Report an issue](https://github.com/Saritus/SaritusHealCraft/issues)
 
@@ -49,9 +49,9 @@ Click any column header to sort; click it again to reverse the order. The highes
 
 ### Views and filters
 
-- **Single target:** Lesser Heal, Heal, Greater Heal, Flash Heal, Renew, Penance, Power Word: Shield and applicable racial abilities. Holy Binding self-healing is included in Flash Heal's potential when talented. For Shamans, Healing Wave, Lesser Healing Wave, Riptide and mana-resource abilities are shown.
-- **Multi-target:** Prayer of Healing and Holy Nova have separate rows for one through five targets. Prayer of Mending assumes all modeled charges trigger. Chain Heal has separate rows for one, two or three targets (each jump is half the previous one); Healing Stream Totem has rows for one through five group members.
-- **Highest ranks:** Show only the highest available rank per spell family.
+- **Single target:** Lesser Heal, Heal, Greater Heal, Flash Heal, Renew, Penance, Power Word: Shield and applicable racial abilities. Holy Binding self-healing is included in Flash Heal's potential when talented. For Shamans, Healing Wave, Lesser Healing Wave, Riptide and mana-resource abilities are shown. For Druids, Healing Touch, Rejuvenation, Regrowth, Swiftmend and Innervate are shown.
+- **Multi-target:** Prayer of Healing and Holy Nova have separate rows for one through five targets. Prayer of Mending assumes all modeled charges trigger. Chain Heal has separate rows for one, two or three targets (each jump is half the previous one); Healing Stream Totem has rows for one through five group members. Druid Wild Growth and Tranquility have separate rows for one through five affected party members.
+- **Highest ranks:** Show only the highest available rank per spell family. For Swiftmend, retain the highest available source rank of each HoT.
 - **Hide unlearned:** Hide unavailable ranks. Turn it off to explore hypothetical spells; these appear dimmed and are excluded from normal performance leaders.
 - **Group spells:** Group rows by spell family rather than sorting across all spells.
 - **Hide dominated:** Hide eligible normal ranks that another rank matches or exceeds in both HPS and HPM, and strictly exceeds in at least one of the two metrics.
@@ -76,6 +76,8 @@ Click a row or a graph point to inspect the calculation in more depth. Details i
 
 Renew includes full-duration healing, per-tick healing and delivery HPS. Penance includes individual volleys and complete channel healing. Prayer of Mending includes its maximum modeled triggers. Absorption remains separate in the detail breakdown even when included in the main total. Chain Heal details show each jump separately. Riptide details show periodic healing and cooldown. Healing Stream Totem shows full-duration healing and delivery HPS. Mana Spring and Mana Tide show gross return per recipient and the maximum party return; Water Shield shows potential charge returns, including supported relic effects. Mana resource effects are not ranked as heals.
 
+Druid spell details separate direct healing, periodic healing and Bloom on natural expiration. Rejuvenation and Regrowth account for extra ticks from Nature's Splendor and applicable gear; Wild Growth displays first and last tick values as well as mean tick healing. Swiftmend has a row for each Rejuvenation or Regrowth source rank. It requires your existing HoT, does not consume it, and does not include that earlier cast's mana cost or healing a second time. When both HoTs are present, Swiftmend uses the larger full periodic amount. Innervate displays an estimated gross spirit-based mana return; the target's actual benefit depends on their regeneration and missing mana.
+
 
 ## Analysis
 
@@ -83,7 +85,7 @@ Renew includes full-duration healing, per-tick healing and delivery HPS. Penance
 
 The scatter plot compares eligible, normally available paid spell ranks. The horizontal axis is HPM; the vertical axis is HPS. Teal points are on the efficiency frontier: no other compared rank is at least as good in both metrics and strictly better in one. Gray points are dominated. Hover a point to see its spell name and rank (and target count where applicable). Click it to open the spell details.
 
-Use the category buttons to compare similar effects. A short cast, a smaller heal or a shield can be useful even when it is mathematically dominated by a different kind of heal. Free, long-cooldown emergency, conditional and unlearned rows do not compete for normal performance leaders. Healing Stream Totem is compared separately in the Totem category: its five-minute potential is not equivalent to a burst heal.
+Use the category buttons to compare similar effects. A short cast, a smaller heal or a shield can be useful even when it is mathematically dominated by a different kind of heal. Free, long-cooldown emergency, conditional and unlearned rows do not compete for normal performance leaders. Healing Stream Totem is compared separately in the Totem category: its five-minute potential is not equivalent to a burst heal. Tranquility is compared in the Channel category; Swiftmend is excluded from unconditional performance leaders because it requires a HoT on the target. For other Druid HoTs, use delivery HPS to distinguish the healing delivered over their duration from the potential generated per cast.
 
 The summary identifies the highest HPS, highest HPM and a balanced option. The balanced result weights relative HPS and HPM equally using their geometric mean.
 
@@ -93,7 +95,7 @@ Select a spell family to see its ranks' HPM curves as healing power increases. Y
 
 ## Character
 
-SHC reads character level, race, healing power, class-appropriate healing crit (Holy or Nature), haste, Intellect, Spirit, mana, regeneration, spell availability, equipment, healing-relevant talents and recognized set bonuses. Static equipment and enchant bonuses already reflected in the client's stats are not added a second time.
+SHC reads character level, race, healing power, class-appropriate healing crit (Holy or Nature), haste, Intellect, Spirit, mana, regeneration, spell availability, equipment, healing-relevant talents and recognized set bonuses. Static equipment and enchant bonuses already reflected in the client's stats are not added a second time. Supported Druid equipment effects include Grovekeeper Raiment, Wildheart and Feralheart Nature's Bounty, and several idols; Spirit, Intellect and crit changes from supported talents and equipment are included automatically.
 
 ### Buffed and unbuffed stats
 
@@ -111,7 +113,7 @@ Use **Reset overrides** to restore the detected character. Overrides do not chan
 
 - Display preferences: window scale and minimap launcher visibility. Spell filters are available directly in the Spells tab; buff and activated-condition toggles are available in Spells and Analysis. Use **Reset window** if the window becomes difficult to locate or resize.
 - Supported set mana-return effects are included automatically in net cost and HPM. Random returns are averages, not guaranteed refunds. The detail panel shows the initial mana cost and expected return separately.
-- **Show activated-condition rows:** Compare normal results with additional conditions selected below, such as Renewed Hope on a target with Weakened Soul, Power Infusion or Litany of Light, or a Riptide-primed Chain Heal and Nature's Swiftness. Only your class's conditions are shown. Enabled conditions are evaluated together, so select only those relevant to your comparison.
+- **Show activated-condition rows:** Compare normal results with additional conditions selected below, such as Renewed Hope on a target with Weakened Soul, Power Infusion or Litany of Light, or a Riptide-primed Chain Heal and Nature's Swiftness. Druid conditions include Nature's Swiftness, Clearcasting, Nature's Grace, a target with your Rejuvenation for the relevant idol, direct-only downranked Regrowth and Dreamstate. Only your class's conditions are shown. Enabled conditions are evaluated together, so select only those relevant to your comparison.
 - **Diagnostics and exports:** Copy character diagnostics or all spell data (both single-target and multi-target views, regardless of filters). The tables use tab-separated values suitable for pasting into a spreadsheet. You can also copy a single rank's calculation from its detail window. Use Ctrl+A and Ctrl+C (Cmd+A and Cmd+C on Mac) in the copy window.
 
 Window preferences and filters are saved locally by WoW. Spell mechanics and coefficients are maintained by SHC, not editable in the interface.
@@ -122,7 +124,7 @@ SHC estimates **raw healing potential**, not guaranteed effective raid healing. 
 
 Cast-time HPS measures potential generated per occupied casting second, which can differ substantially from healing actually delivered over time. For Renew, use the separate delivery HPS to understand its periodic throughput. Penance, Prayer of Mending and Riptide have cooldown constraints. Healing Stream Totem assumes all recipients stay in range for the entire duration; Water Shield refunds depend on triggers and an internal cooldown, so SHC does not deduct them from each heal's mana cost. A high HPM rank may be too small for an urgent heal, and a high HPS rank may cause unnecessary overhealing. Mana-pool estimates do not account for regeneration during casting, potions or external mana sources.
 
-Some coefficients, downranking rules, critical interactions and special effects are modeled estimates. In particular, Healing Stream Totem uses an estimated coefficient and conservative non-critical guardian model. When maintenance changes are not confirmed by observable client costs or timings, SHC uses the earlier model. The detail panel exposes the calculation assumptions, and ordinary gear stats are included through the client. Special item effects are not comprehensively modeled. Treat very small differences in HPM or HPS as approximate rather than definitive.
+Some coefficients, downranking rules, critical interactions and special effects are modeled estimates. In particular, Healing Stream Totem uses an estimated coefficient and conservative non-critical guardian model. When maintenance changes are not confirmed by observable client costs or timings, SHC uses the earlier model. The detail panel exposes the calculation assumptions, and ordinary gear stats are included through the client. Special item effects are not comprehensively modeled. Druid low-rank level growth and the shared downranking rule, Tranquility haste interactions, and Innervate regeneration estimates are approximate. Nature's Bounty uses its measured average proc rate; Clearcasting is a separate activated scenario rather than a guaranteed refund on every spell. Full-duration Bloom assumes the HoT expires naturally; a refresh does not trigger Bloom, and a dispel gives only half its normal amount. Utility abilities without a mana-based healing amount (resurrection, dispels and rage-based tank self-healing) are not ranked. Treat very small differences in HPM or HPS as approximate rather than definitive.
 
 ## Commands
 

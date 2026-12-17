@@ -2,7 +2,7 @@
 unpack=unpack or table.unpack
 local S={}; local n=0
 local function load(p) assert(loadfile(p))('SaritusHealCraft',S) end
-for _,p in ipairs({'Core/Init.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
+for _,p in ipairs({'Core/Init.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Classes/Druid/Data.lua','Classes/Druid/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
 local function ok(v,msg) n=n+1; assert(v,msg or 'assertion failed') end
 local function near(a,b,msg) ok(math.abs(a-b)<.00001,(msg or 'value')..': '..tostring(a)..' ~= '..tostring(b)) end
 local function spell(key,r) for _,s in ipairs(S.Priest.spells) do if s.key==key and s.rank==r then return s end end error('missing spell') end
@@ -282,4 +282,68 @@ for _,r in ipairs(allRows) do
 end
 near(S.Calculate(water,replay,1,false).manaGain,324.8)
 near(S.Calculate(stream,replay,5,false).delivery,123.75)
+
+-- Druid: Forever spell families, independent direct/HoT/Bloom components,
+-- conditional Swiftmend source ranks, group targets and live scanner.
+local D=S.Druid
+local function dru(key,r) for _,v in ipairs(D.spells) do if v.key==key and v.rank==r then return v end end error('missing Druid rank') end
+local ht,rj,rg,wg,tr,sm,inn=dru('ht',11),dru('rejuv',10),dru('regrowth',9),dru('wildgrowth',3),dru('tranq',4),dru('swiftmend',1),dru('innervate',1)
+local dc={class='DRUID',classData=D,level=60,power=351,crit=20,haste=0,mana=6000,spirit=200,intellect=300,baseMana=1244,spiritRegen=120,
+ talents={gift=5,genesis=5,improvedRejuv=3,splendor=1,improvedRegrowth=5,naturalist=5,tranquil=5,bloom=1,swiftmend=1,wildgrowth=1,swiftness=1,improvedTranq=2,grace=1,dreamstate=3},
+ known={},api={},setEffects={},settings=S.Copy(S.defaults),conditions={},talentOverrides={},omen=true}
+ok(#D.spells==40,'Druid rank coverage'); local dids={}
+for _,v in ipairs(D.spells) do ok(not dids[v.id]); dids[v.id]=true; dc.known[v.id]=true end
+local dr=S.Calculate(ht,dc); near(dr.amount,(2332+351)*1.1*1.1); near(dr.cast,3); near(dr.cost,756)
+local re=S.Calculate(rj,dc); near(re.ticks,5); near(re.duration,15)
+-- EV-0274 / PR #1462: reported ordinary R10 tick 321.71 at 351 HP.
+near(re.periodicHeal/(5*1.1),(161+70.2)*1.1*1.1*1.15); ok(math.abs(re.tick/1.1-321.71)<.02)
+near(re.bloomHeal,220); near(re.heal,re.periodicHeal+220); near(re.delivery,re.heal/15)
+local rr=S.Calculate(rg,dc); near(rr.ticks,9); near(rr.crit,.7); near(rr.directHeal,(1021+351*2/7)*1.1*1.35); near(rr.periodicHeal,(142+351*.071)*9*1.21*1.35); near(rr.heal,rr.directHeal+rr.periodicHeal+220)
+local lowrg=dru('regrowth',5); near(S.Calculate(lowrg,dc).penalty,.65)
+dc.conditions.regrowthDirect=true; local only=S.Calculate(lowrg,dc,1,true); near(only.heal,S.Calculate(lowrg,dc).directHeal); near(only.periodicHeal,0); near(only.bloomHeal,0); dc.conditions.regrowthDirect=nil
+local sw=D.Calculate(sm,dc,1,false,rj); near(sw.heal,re.periodicHeal); near(sw.cost,249); ok(not sw.standard and sw.eligible); near(sw.cooldown,15)
+local sr=D.Calculate(sm,dc,1,false,rg); near(sr.heal,rr.periodicHeal/1.35*1.1); near(sr.bloomHeal,0)
+dc.setEffects={rejuvTicks=1,swiftCD=3}; dc.relic={swiftCD=3}; local sw2=D.Calculate(sm,dc,1,false,rj); near(sw2.heal,sw.heal*6/5); near(sw2.cooldown,9)
+dc.setEffects={}; dc.relic=nil
+local wg1=S.Calculate(wg,dc,1); local wg5=S.Calculate(wg,dc,5); near(wg5.heal,wg1.heal*5); near(wg1.cast,2.5); near(wg1.cooldown,6); near((wg1.firstTick+wg1.lastTick)/2,wg1.tick); near(wg1.tick,(97+351*.066)*1.21*1.1)
+local tr5=S.Calculate(tr,dc,5); near(tr5.heal,(285+351*.067)*1.1*1.1*25); near(tr5.cast,10); near(tr5.cooldown,120); ok(tr5.separate and tr5.standard)
+dc.setEffects={tranqCD=.5,healCost=.03,natureBounty=1,htCritRefund=.3}; dc.relic={htRefund=25}
+local htr=S.Calculate(ht,dc); near(htr.cost,733); near(htr.proc,10); near(htr.refund,25+733*.3*.2); near(htr.net,htr.cost-htr.refund-htr.proc); near(S.Calculate(tr,dc,5).cooldown,60)
+dc.setEffects={}; dc.relic={regrowthRejuv=.05}; dc.conditions.druidRejuv=true; local withIdol=S.Calculate(rg,dc,1,true); near(withIdol.directHeal,rr.directHeal*1.05); near(withIdol.periodicHeal,rr.periodicHeal)
+dc.relic=nil; dc.conditions={swiftness=true,clearcast=true}; local free=S.Calculate(ht,dc,1,true); near(free.cast,0); near(free.cost,0); ok(not free.standard and free.hpm==nil)
+dc.conditions={naturegrace=true}; local gr=S.Calculate(ht,dc,1,true); near(gr.cast,3/1.1); near(gr.gcd,1.35); dc.conditions={}
+local iv=S.Calculate(inn,dc); near(iv.manaGain,2400); near(iv.cost,62); ok(not iv.standard and iv.hpm==nil)
+dc.conditions.dreamstate=true; near(S.Calculate(inn,dc,1,true).manaGain,1440); dc.conditions={}
+dc.api={[ht.id]={cast=2.3,cost=777}}; dc.useAPICost=true; dc.useAPITiming=true; near(S.Calculate(ht,dc).cast,2.3); near(S.Calculate(ht,dc).cost,777); dc.api={}
+local ds,dm=S.Rows(dc,'single'),S.Rows(dc,'multi'); ok(#ds==52 and #dm==35,'Druid row counts including each Swiftmend source rank')
+local cnt=0; for _,v in ipairs(S.Filter(ds,{highest=true,hideUnlearned=true})) do if v.spell.key=='swiftmend' then cnt=cnt+1; ok(v.sourceSpell.rank==11 or v.sourceSpell.rank==9) end end; ok(cnt==2)
+for _,v in ipairs(ds) do if v.spell.key=='swiftmend' then ok(not v.standard and v.sourceSpell~=nil) end end
+local _,domD=S.Frontier(dm); ok(domD[tr5.id]==nil)
+local br,brk=S.Breakpoints(dc,'rejuv',2000); ok(#br==11 and #brk>0)
+local exp=S.ExportSpells(dc,ds); ok(exp:find('Source HoT',1,true) and exp:find('Regrowth R9',1,true) and exp:find('Bloom heal',1,true))
+-- Low-level data and spellbook availability.
+local lv=S.Copy(dc); lv.level=8; lv.talents={}; lv.known={[5185]=true,[5186]=false}; lv.power=0
+ok(S.Calculate(dru('ht',1),lv).eligible and not S.Calculate(dru('ht',2),lv).eligible and not S.Calculate(wg,lv).eligible)
+-- Mock actual class, localized traits, live API, idol and set detection.
+function UnitClass() return 'Druid','DRUID' end
+C_SpellBook.IsSpellKnown=function(id) return dids[id] or id==16864 end
+C_Traits.GetTreeNodes=function() return {104924,104927,17104,1328621,1223083,17069,34151,17106,17003,1223242} end
+C_Traits.GetNodeInfo=function(_,id) return {activeRank=({[104924]=5,[104927]=2,[17104]=5,[1328621]=1,[1223083]=1,[17069]=5,[34151]=3,[17106]=3,[17003]=5,[1223242]=2})[id],activeEntry={entryID=id}} end
+C_Traits.GetEntryInfo=function(_,id) return {definitionID=id} end
+C_Traits.GetDefinitionInfo=function(id) return {spellID=id} end
+GetInventoryItemID=function(_,slot) if slot==18 then return 279250 elseif slot<=5 then return ({280977,280976,280974,280965,280971})[slot] end end
+GetInventoryItemLink=function(_,slot) local id=GetInventoryItemID('player',slot); if id then return 'item:'..id end end
+C_Item.GetItemInfo=function() return 'Druid item' end
+C_Spell.GetSpellPowerCost=function(id) return {{type=0,cost=id==ht.id and 755 or 200}} end
+C_Spell.GetSpellInfo=function(id) return {castTime=id==ht.id and 2800 or 0} end
+S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='DRUID' and live.talents.genesis==5 and live.talents.bloom==1 and live.talents.swiftmend==1 and live.omen); ok(live.sets.grovekeeper==5 and live.relic.swiftCD==3 and S.overrides.stats.power==nil)
+ctx=S.Context(); near(ctx.power,500); near(ctx.crit,20); near(ctx.spirit,200); near(ctx.intellect,300); near(ctx.spiritRegen,100); near(S.Calculate(ht,ctx).cost,755); near(S.Calculate(ht,ctx).cast,2.8)
+S.overrides.talents.livingSpirit=0; S.overrides.talents.heart=0; S.overrides.talents.majesty=0
+ctx=S.Context(); near(ctx.spirit,200/1.15); near(ctx.intellect,300/1.1); near(ctx.crit,16+(300/1.1-300)/59.9); near(ctx.power,500+.25*(300/1.1-300)); ok(not ctx.useAPI)
+S.overrides.talents={}; ctx=S.Context(); ok(S.DiagnosticText(ctx):find('Equipped idol: 279250',1,true))
+S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.view=view; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'Druid render '..view..' '..tab) end end
+S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='channel'; S.UI:Render(); ok(not S.UI.rendering); S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
+S.UI:Details(D.Calculate(sm,S.Context(),1,false,rj),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(wg,S.Context(),5),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
+UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo=oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef
+live=S.Scan(); ok(live.class=='PRIEST' and live.classData==S.Priest)
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

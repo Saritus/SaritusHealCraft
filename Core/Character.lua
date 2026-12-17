@@ -156,7 +156,7 @@ function S.Scan()
     end
   end
   c.setEffects=setEffects(data,c.sets)
-  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) elseif class=='PRIEST' then c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) else c.tuningSource='Forever Druid rank data / December combat-log research' end
+  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) elseif class=='PRIEST' then c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) else c.tuningSource='Forever Druid rank data / combat-log model' end
   c.fingerprint=c.fingerprint..':tuning='..tostring(class=='SHAMAN' and c.shamanTuning or c.disciplineTuning)
   if #c.auras==0 and not c.auraUnavailable then S.baseline=S.Copy(c); S.baseline.classData=data end
   S.live=c; return c
@@ -255,7 +255,7 @@ function S.Context()
 end
 function S.DiagnosticText(c)
   if not c then return L('No character snapshot.') end
-  local lines={'SaritusHealCraft '..L(S.version),T('Client build: %s | interface %s',tostring(c.build),tostring(c.toc)),T('Data: %s',L(S.dataBuild)),T('Class %s | Level %s | race %s | config %s',c.class,tostring(c.level),tostring(c.race),tostring(c.configID))}
+  local lines={'SaritusHealCraft '..L(S.version),T('Client build: %s | interface %s',tostring(c.build),tostring(c.toc)),T('Data: %s',S.dataBuild),T('Class %s | Level %s | race %s | config %s',c.class,tostring(c.level),tostring(c.race),tostring(c.configID))}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   local function showInputs(label,values)
     local parts={}; for _,key in ipairs({'level','power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do

@@ -163,6 +163,8 @@ function W.Dot(pool,x,y,size,color,tooltip,click)
   f:SetScript('OnEnter',function(self) W.ShowDotHover(pool,self) end)
   f:SetScript('OnLeave',function(self) W.HideDotHover(pool,self) end)
   f:SetScript('OnHide',function(self) W.HideDotHover(pool,self) end)
+  -- Forward wheel events over a chart point to the same handler as its scroll viewport.
+  f:EnableMouseWheel(true); f:SetScript('OnMouseWheel',function(_,delta) if pool.wheel then pool.wheel(delta) end end)
   f:SetScript('OnClick',click and function(...) W.HideDotHover(pool); click(...) end or nil)
   W.Place(f,pool.parent,x-hit/2,y-hit/2,hit,hit)
   return f
@@ -170,7 +172,8 @@ end
 function W.Scroll(parent,top,bottom,left,right)
   local scroll=CreateFrame('ScrollFrame',nil,parent,'UIPanelScrollFrameTemplate'); scroll:SetPoint('TOPLEFT',parent,'TOPLEFT',left or 12,-top); scroll:SetPoint('BOTTOMRIGHT',parent,'BOTTOMRIGHT',-(right or 30),bottom or 12)
   local content=CreateFrame('Frame',nil,scroll); content:SetSize(800,1); scroll:SetScrollChild(content)
-  scroll:EnableMouseWheel(true); scroll:SetScript('OnMouseWheel',function(self,delta) self:SetVerticalScroll(S.Clamp(self:GetVerticalScroll()-delta*52,0,self:GetVerticalScrollRange())) end)
   local pool=W.Pool(content); pool.viewport=scroll
+  pool.wheel=function(delta) scroll:SetVerticalScroll(S.Clamp(scroll:GetVerticalScroll()-delta*52,0,scroll:GetVerticalScrollRange())) end
+  scroll:EnableMouseWheel(true); scroll:SetScript('OnMouseWheel',function(_,delta) pool.wheel(delta) end)
   return scroll,content,pool
 end

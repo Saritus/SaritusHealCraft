@@ -1,7 +1,7 @@
 local addonName, S = ...
 S.interface = 16001
-S.dataBuild = '1.60.1.71427 / Dec 11 hotfix; Dec 12 announced tuning detected from client; Druid Dec 2026'
-S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, grouped = false, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
+S.dataBuild = '1.60.1.71427'
+S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
 function S.Copy(t)
   if type(t) ~= 'table' then return t end
   local r = {}; for k,v in pairs(t) do r[k] = S.Copy(v) end; return r
@@ -39,7 +39,7 @@ function S.LoadSettings()
   if S.db.language~="auto" and S.db.language~="enUS" and S.db.language~="deDE" then S.db.language="auto" end
   S.db.scale=S.Clamp(S.db.scale,.7,1.3); S.db.width=S.Clamp(S.db.width,780,1500); S.db.height=S.Clamp(S.db.height,510,1000)
   -- Discard obsolete calculation-repair preferences from earlier releases.
-  for _,k in ipairs({"rankGrace","rankFloor","rankDecay","rankPenalty","lowPenalty","holyCritMode","expectedProcs","rankOverrides"}) do S.db[k]=nil end
+  for _,k in ipairs({"grouped","rankGrace","rankFloor","rankDecay","rankPenalty","lowPenalty","holyCritMode","expectedProcs","rankOverrides"}) do S.db[k]=nil end
   S.overrides={stats={},talents={},sets={}}
 end
 function S.SpellName(id,fallback)

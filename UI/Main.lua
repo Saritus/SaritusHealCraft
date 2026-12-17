@@ -1,6 +1,6 @@
 local _, S=...
 local W=S.W; local C=W.color; local L,T=S.L,S.T
-local U={tab='Spells',search='',category=nil,breakFamily='greater'}; S.UI=U
+local U={tab='Spells',search='',category=nil,breakFamily='greater',chartViews={}}; S.UI=U
 local function F(v,d) return S.DisplayFmt(v,d) end
 local function label(r) return S.RowName(r)..' R'..r.rank..(S.RowVariant(r) and ' ('..S.RowVariant(r)..')' or '')..(r.spell.multi and ' ×'..r.targets or '') end
 local function refresh() if U.frame and U.frame:IsShown() then U:Render() end end
@@ -33,6 +33,8 @@ function U:Create()
   self.mode=W.Font(head,11,C.muted,'RIGHT'); self.mode:SetPoint('RIGHT',ref,'LEFT',-12,0); self.mode:SetWidth(270)
   self.tabs={}; for i,t in ipairs({'Spells','Analysis','Character','Settings'}) do local b=W.NewButton(f); b:SetPoint('TOPLEFT',12+(i-1)*122,-52); b:SetSize(116,28); self.tabs[t]=b end
   self.scroll,self.content,self.pool=W.Scroll(f,88,37,12,30)
+  local normalWheel=self.pool.wheel
+  self.pool.wheel=function(delta) if not U:WheelZoom(delta) then normalWheel(delta) end end
   self.footer=W.Font(f,11,C.muted); self.footer:SetPoint('BOTTOMLEFT',12,12); self.footer:SetPoint('BOTTOMRIGHT',-30,12); self.footer:SetHeight(18); self.footer:SetWordWrap(false)
   local grip=W.NewButton(f); grip:SetPoint('BOTTOMRIGHT',-3,3); grip:SetSize(19,19); W.ButtonState(grip,'//',nil); grip:SetScript('OnMouseDown',function() f:StartSizing('BOTTOMRIGHT') end); grip:SetScript('OnMouseUp',function() f:StopMovingOrSizing(); S.db.width=f:GetWidth(); S.db.height=f:GetHeight(); U:Render() end)
   f:SetScript('OnShow',function() if S.Combat() then f:Hide(); return end; S.Scan(); U:Render(true) end)
@@ -51,7 +53,7 @@ function U:Render(resetScroll)
   if S.Combat() or not self.frame or not self.frame:IsShown() then return end
   if self.rendering then return end; self.rendering=true
   local c=S.Context(); if not c then self.rendering=false; return end
-  local scroll=self.scroll; local old=scroll:GetVerticalScroll(); W.Reset(self.pool)
+  local scroll=self.scroll; local old=scroll:GetVerticalScroll(); self.activeChart=nil; W.Reset(self.pool)
   local w=math.max(720,self.frame:GetWidth()-44); self.content:SetWidth(w)
   for t,b in pairs(self.tabs) do local name=t; W.ButtonState(b,t,function() U.tab=name; U:Render(true) end,self.tab==t) end
   local overridden=next(S.overrides.stats) or next(S.overrides.talents) or next(S.overrides.sets)
@@ -79,8 +81,8 @@ end
 local cols={{'Spell','name'},{'Rank','rank'},{'Average heal','amount'},{'Mana cost','net'},{'Cast time','cast'},{'HPS','hps'},{'HPM','hpm'}}
 function U:Spells(c,w)
   local p=self.pool; local y=self:StatStrip(c,w); y=self:ViewControls(w,y)
-  boolBtn(p,0,y,145,'Highest ranks','highest'); boolBtn(p,151,y,142,'Hide unlearned','hideUnlearned'); boolBtn(p,299,y,130,'Group spells','grouped'); boolBtn(p,435,y,145,'Hide dominated','hideDominated')
-  W.Edit(p,586,y,w-586,25,self.search,function(v) U.search=v; refresh() end,'Search by spell name or rank; Enter to apply.'); y=y+32
+  boolBtn(p,0,y,145,'Highest ranks','highest'); boolBtn(p,151,y,142,'Hide unlearned','hideUnlearned'); boolBtn(p,299,y,145,'Hide dominated','hideDominated')
+  W.Edit(p,450,y,w-450,25,self.search,function(v) U.search=v; refresh() end,'Search by spell name or rank; Enter to apply.'); y=y+32
   local rows,all=getRows(c); local bestH,bestM=S.Leaders(rows); local widths={w-6*83,58,98,88,86,80,88}; widths[1]=w-(58+98+88+86+80+88)
   local positions={0}; for i=2,7 do positions[i]=positions[i-1]+widths[i-1] end
   for i,v in ipairs(cols) do local key=v[2]; local button=W.Button(p,positions[i],y,widths[i]-1,26,v[1],function() if S.db.sort==key then S.db.descending=not S.db.descending else S.db.sort=key; S.db.descending=key~='name' end; refresh() end,S.db.sort==key); if S.db.sort==key then W.SortIndicator(button,S.db.descending) end end
@@ -97,6 +99,87 @@ function U:Spells(c,w)
   y=y+8; y=note(p,y,w,L('Average = expected total including crits; [A] = absorption, [+self] = self-healing. HPS = potential per occupied cast second; Mana and HPM use net expected cost. * = conditional or refund/proc. Gray = unlearned. Click a row for details.')..(c.class=='SHAMAN' and L(' Totems use full duration; see delivery HPS and separate Totem analysis.') or c.class=='DRUID' and L(' Swiftmend requires the shown existing HoT; Tranquility is compared separately.') or ''));
   text(p,0,y,w,20,T('%d rows • %d before filters • zero-cost and unlearned spells are excluded from performance leaders',#rows,#all),C.muted,11); return y+24
 end
+-- Each graph/category/spell family retains its own session viewport.
+function U:ChartView(key)
+  if not self.chartViews[key] then self.chartViews[key]={zoom=1,x=0,y=0} end
+  return self.chartViews[key]
+end
+function U:ChangeChartView(key,view)
+  local old=self:ChartView(key)
+  if old.zoom==view.zoom and old.x==view.x and old.y==view.y then return end
+  self.chartViews[key]=view; refresh()
+end
+function U:WheelZoom(delta)
+  local plot=self.activeChart
+  if self.tab~='Analysis' or not plot or S.Combat() or not self.frame:IsShown() or not IsControlKeyDown or not IsControlKeyDown() then return false end
+  if (self.details and self.details:IsShown()) or (self.copyFrame and self.copyFrame:IsShown()) then return false end
+  local sx,sy=S.Safe(GetCursorPosition)
+  local scroll=self.scroll
+  local left=S.Safe(scroll.GetLeft,scroll); local top=S.Safe(scroll.GetTop,scroll)
+  local scale=S.Safe(scroll.GetEffectiveScale,scroll); local offset=scroll:GetVerticalScroll()
+  if not (S.Number(sx) and S.Number(sy) and S.Number(left) and S.Number(top) and S.Number(scale) and S.Number(offset)) or scale<=0 then return false end
+  -- Convert screen coordinates to content coordinates, including the scroll offset.
+  -- Do not rely on how ScrollFrame reports the render position of its child.
+  local screenX,screenY=sx/scale-left,top-sy/scale
+  if screenX<0 or screenX>scroll:GetWidth() or screenY<0 or screenY>scroll:GetHeight() then return false end
+  local ax=(screenX-plot.gx)/plot.gw
+  local ay=1-(screenY+offset-plot.gy)/plot.gh
+  if ax<0 or ax>1 or ay<0 or ay>1 then return false end
+  if delta~=0 then self:ChangeChartView(plot.key,S.ChartZoom(self:ChartView(plot.key),delta>0 and 2 or .5,ax,ay)) end
+  return true
+end
+function U:ChartControls(p,y,key)
+  local view=self:ChartView(key); local span=1/view.zoom
+  text(p,0,y,82,25,T('Zoom: %sx',F(view.zoom)),C.muted,11)
+  local function button(x,width,title,enabled,fn)
+    local b=W.Button(p,x,y,width,25,title,enabled and fn or nil)
+    if not enabled then b.label:SetTextColor(unpack(C.muted)) end
+  end
+  button(86,32,'-',view.zoom>1,function() U:ChangeChartView(key,S.ChartZoom(view,.5)) end)
+  button(124,32,'+',view.zoom<16,function() U:ChangeChartView(key,S.ChartZoom(view,2)) end)
+  button(162,140,'Reset zoom',view.zoom>1,function() U:ChangeChartView(key,{zoom=1,x=0,y=0}) end)
+  text(p,314,y,80,25,'Pan',C.muted,11)
+  button(398,70,'Left',view.x>1e-8,function() U:ChangeChartView(key,S.ChartPan(view,-.4,0)) end)
+  button(474,70,'Right',view.x<1-span-1e-8,function() U:ChangeChartView(key,S.ChartPan(view,.4,0)) end)
+  button(550,70,'Up',view.y<1-span-1e-8,function() U:ChangeChartView(key,S.ChartPan(view,0,.4)) end)
+  button(626,70,'Down',view.y>1e-8,function() U:ChangeChartView(key,S.ChartPan(view,0,-.4)) end)
+  return y+34
+end
+local function axisFormat(value,step,minimum)
+  local d=minimum
+  while step*10^d<.99 and d<3 do d=d+1 end
+  return F(value,d)
+end
+function U:Plot(p,key,gx,gy,gw,gh,maxX,maxY,xDecimals,yDecimals)
+  local view=self:ChartView(key); local span=1/view.zoom
+  local plot={key=key,gx=gx,gy=gy,gw=gw,gh=gh,
+    xmin=maxX*view.x,xmax=maxX*(view.x+span),ymin=maxY*view.y,ymax=maxY*(view.y+span)}
+  self.activeChart=plot
+  function plot:Contains(x,y)
+    return x>=self.xmin and x<=self.xmax and y>=self.ymin and y<=self.ymax
+  end
+  function plot:Point(x,y)
+    return gx+gw*S.Clamp((x-self.xmin)/(self.xmax-self.xmin),0,1),
+      gy+gh*(1-S.Clamp((y-self.ymin)/(self.ymax-self.ymin),0,1))
+  end
+  function plot:Segment(x1,y1,x2,y2,color,width)
+    local ax,ay,bx,by=S.ChartClip(x1,y1,x2,y2,self.xmin,self.ymin,self.xmax,self.ymax)
+    if ax then
+      local px,py=self:Point(ax,ay); local qx,qy=self:Point(bx,by)
+      W.Segment(p,px,py,qx,qy,color,width)
+    end
+  end
+  local dx=(plot.xmax-plot.xmin)/5; local dy=(plot.ymax-plot.ymin)/4
+  for i=0,5 do
+    local xx=gx+gw*i/5; W.Rect(p,xx,gy,1,gh,C.edge)
+    text(p,xx-30,gy+gh+4,60,16,axisFormat(plot.xmin+dx*i,dx,xDecimals),C.muted,10,'CENTER')
+  end
+  for i=0,4 do
+    local yy=gy+gh-gh*i/4; W.Rect(p,gx,yy,gw,1,C.edge)
+    text(p,0,yy-8,46,16,axisFormat(plot.ymin+dy*i,dy,yDecimals),C.muted,10,'RIGHT')
+  end
+  return plot
+end
 function U:Analysis(c,w)
   local p=self.pool; local y=self:StatStrip(c,w); y=self:ViewControls(w,y)
   W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); y=y+35
@@ -107,15 +190,19 @@ function U:Analysis(c,w)
   local rows=S.Rows(c,S.db.view); local good={}; for _,r in ipairs(rows) do if r.standard and (self.category and r.category==self.category or not self.category and not r.separate) then good[#good+1]=r end end
   if S.db.graph=='frontier' then
     local x=0; for _,a in ipairs(cats) do local cat=a[2]; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
-    local top=y; local gx=52; local gy=y+18; local gw=w-80; local gh=250
     local f,dom=S.Frontier(good,self.category); local h,m,b=S.Leaders(good,self.category)
     if not h then return note(p,y,w,'No eligible paid spells in this category. Try another category.',C.warn) end
+    local key=c.class..':'..S.db.view..':frontier:'..(self.category or 'all')
+    y=self:ChartControls(p,y,key)
+    local top=y; local gx=52; local gy=y+18; local gw=w-80; local gh=250
     local mx=math.max(1,math.ceil(m.hpm*1.1)); local my=math.max(100,math.ceil(h.hps*1.1/100)*100)
-    for i=0,5 do local xx=gx+gw*i/5; W.Rect(p,xx,gy,1,gh,C.edge); text(p,xx-25,gy+gh+4,50,16,F(mx*i/5,1),C.muted,10,'CENTER') end
-    for i=0,4 do local yy=gy+gh-gh*i/4; W.Rect(p,gx,yy,gw,1,C.edge); text(p,0,yy-8,46,16,F(my*i/4),C.muted,10,'RIGHT') end
-    local function point(r) return gx+gw*r.hpm/mx,gy+gh-gh*r.hps/my end
-    for i=2,#f do local x1,y1=point(f[i-1]); local x2,y2=point(f[i]); W.Segment(p,x1,y1,x2,y2,C.accent,2) end
-    for _,r in ipairs(good) do local a,b=point(r); W.Dot(p,a,b,dom[r.id] and 6 or 9,dom[r.id] and C.muted or C.accent,label(r),function() U:Details(r,c) end) end
+    local plot=self:Plot(p,key,gx,gy,gw,gh,mx,my,1,0)
+    for i=2,#f do plot:Segment(f[i-1].hpm,f[i-1].hps,f[i].hpm,f[i].hps,C.accent,2) end
+    for _,r in ipairs(good) do
+      if plot:Contains(r.hpm,r.hps) then
+        local a,b=plot:Point(r.hpm,r.hps); W.Dot(p,a,b,dom[r.id] and 6 or 9,dom[r.id] and C.muted or C.accent,label(r),function() U:Details(r,c) end)
+      end
+    end
     text(p,0,top,w,16,'HPS',C.muted,10); text(p,gx,gy+gh+20,gw,20,'Healing per mana (HPM)',C.muted,11,'CENTER'); y=gy+gh+47
     y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Hover for spell name; click for details.')
     y=section(p,y,w,'Performance leaders'); for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do if a[2] then text(p,0,y,160,24,a[1],C.muted); text(p,170,y,w-360,24,label(a[2]),C.accent,13); text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT'); y=y+26 end end
@@ -128,17 +215,32 @@ function U:Analysis(c,w)
   local x=0; for _,a in ipairs(families) do local bw=math.min(w,math.max(122,#a[2]*7+16)); if x+bw>w then x=0; y=y+30 end; local key=a[1]; W.Button(p,x,y,bw,25,a[2],function() U.breakFamily=key; refresh() end,self.breakFamily==key); x=x+bw+6 end; y=y+34
   local family,breaks,limit=S.Breakpoints(c,self.breakFamily)
   if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
-  local gx,gy,gw,gh=52,y+15,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
+  local key=c.class..':'..S.db.view..':breakpoints:'..self.breakFamily
+  y=self:ChartControls(p,y,key)
+  local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
   local cx=S.Copy(c)
   local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,1,false).hpm or 0 end
   for _,v in ipairs(family) do maxY=math.max(maxY,value(v.s,limit)) end; maxY=math.ceil(maxY*1.1)
-  for i=0,5 do local xx=gx+gw*i/5; W.Rect(p,xx,gy,1,gh,C.edge); text(p,xx-28,gy+gh+4,56,16,F(limit*i/5),C.muted,10,'CENTER') end
-  for i=0,4 do local yy=gy+gh-gh*i/4; W.Rect(p,gx,yy,gw,1,C.edge); text(p,0,yy-8,46,16,F(maxY*i/4,1),C.muted,10,'RIGHT') end
-  for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; local lx,ly=gx,gy+gh-gh*value(v.s,0)/maxY; for j=1,32 do local hp=limit*j/32; local nx,ny=gx+gw*j/32,gy+gh-gh*value(v.s,hp)/maxY; W.Segment(p,lx,ly,nx,ny,color,1.7); lx,ly=nx,ny end; W.Dot(p,gx+gw*math.min(c.power,limit)/limit,gy+gh-gh*value(v.s,math.min(c.power,limit))/maxY,7,color,S.SpellRank(v.s)..' HPM '..F(value(v.s,c.power),3)) end
-  W.Rect(p,gx+gw*math.min(c.power,limit)/limit,gy,1,gh,C.text); y=gy+gh+30
+  local plot=self:Plot(p,key,gx,gy,gw,gh,limit,maxY,0,1)
+  for i,v in ipairs(family) do
+    local color=palette[(i-1)%#palette+1]; local prevX=plot.xmin; local prevY=value(v.s,prevX)
+    -- Re-sample the visible X range, so zooming shows detail rather than stretched lines.
+    for j=1,48 do
+      local hp=plot.xmin+(plot.xmax-plot.xmin)*j/48; local hpm=value(v.s,hp)
+      plot:Segment(prevX,prevY,hp,hpm,color,1.7); prevX,prevY=hp,hpm
+    end
+    local hpm=value(v.s,c.power)
+    if plot:Contains(c.power,hpm) then
+      local px,py=plot:Point(c.power,hpm); W.Dot(p,px,py,7,color,S.SpellRank(v.s)..' HPM '..F(hpm,3))
+    end
+  end
+  if c.power>=plot.xmin and c.power<=plot.xmax then
+    local px=plot:Point(c.power,plot.ymin); W.Rect(p,px,gy,1,gh,C.text)
+  end
+  text(p,0,top,w,16,'HPM',C.muted,10); y=gy+gh+30
   text(p,0,y,w,20,T('Current healing power: %s  |  Healing power on X-axis; HPM on Y-axis',F(c.power)),C.muted,11,'CENTER'); y=y+26
   for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,S.SpellRank(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
-  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power → %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.DisplaySpellName(b.spell.id,b.spell.name),b.spell.rank),C.accent,12); y=y+24 end
+  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.DisplaySpellName(b.spell.id,b.spell.name),b.spell.rank),C.accent,12); y=y+24 end
   return note(p,y,w,'Calculated using one target / full duration and the active character model. Curves use the same available client costs or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.')
 end
 function U:Character(c,w)
@@ -146,7 +248,7 @@ function U:Character(c,w)
   boolBtn(p,0,y,170,'Include buffs','includeBuffs'); W.Button(p,176,y,216,25,'Capture unbuffed baseline',function() S.CaptureBaseline(); refresh() end); W.Button(p,398,y,158,25,'Reset overrides',resetOverrides); y=y+34
   y=note(p,y,w,'For a true unbuffed baseline, remove temporary stat buffs and click Capture. Baseline is valid only for the same equipment, talents and level. Overrides are absolute effective values; blank + Enter restores automatic data.')
   y=section(p,y,w,'Statistics'); text(p,0,y,w*.40,22,'Statistic',C.muted,11); text(p,w*.40,y,w*.18,22,'Detected',C.muted,11,'RIGHT'); text(p,w*.61,y,w*.17,22,'Effective',C.muted,11,'RIGHT'); text(p,w*.80,y,w*.20,22,'Override',C.muted,11,'CENTER'); y=y+23
-  for _,a in ipairs({{'level','Level',1,60,0},{'power','Healing power',0,5000,1},{'crit',T('%s crit (%%) — API / effective',L(c.classData.critLabel or 'Holy')),0,100,2},{'haste','Haste (%)',0,200,2},{'spirit','Spirit',0,3000,0},{'intellect','Intellect',0,3000,0},{'mana','Maximum mana',0,100000,0}}) do
+  for _,a in ipairs({{'level','Level',1,60,0},{'power','Healing power',0,5000,1},{'crit',T('%s crit (%%)',L(c.classData.critLabel or 'Holy')),0,100,2},{'haste','Haste (%)',0,200,2},{'spirit','Spirit',0,3000,0},{'intellect','Intellect',0,3000,0},{'mana','Maximum mana',0,100000,0}}) do
     local k=a[1]; text(p,0,y,w*.4,26,a[2]); text(p,w*.40,y,w*.18,26,F(live[k],a[5]),C.muted,12,'RIGHT'); text(p,w*.61,y,w*.17,26,F(c[k],a[5]),S.overrides.stats[k]~=nil and C.warn or C.text,12,'RIGHT')
     W.Edit(p,w*.81,y+1,w*.19,24,S.overrides.stats[k]~=nil and tostring(S.overrides.stats[k]):gsub('%.',S.Language()=='deDE' and ',' or '.') or '',function(v) local n=S.ParseNumber(v); if v=='' then S.overrides.stats[k]=nil elseif S.Number(n) then S.overrides.stats[k]=S.Clamp(n,a[3],a[4]); if k=='level' then S.overrides.stats[k]=S.Round(S.overrides.stats[k]) end else S.Msg('Enter a number or leave blank.') end; refresh() end,'Enter absolute override; empty restores live value.'); y=y+30
   end
@@ -199,7 +301,7 @@ function U:Settings(c,w)
   y=section(p,y,w,'Hypothetical conditions'); y=note(p,y,w,'Enable individual conditions to evaluate a separate activated result. If several are enabled they are evaluated together; toggle off any that are not applicable. They do not affect the baseline performance leaders.')
   for _,a in ipairs(c.classData.conditions or {{'litany','Litany of Light: different previous heal'}, {'hope','Renewed Hope: Weakened Soul target'}, {'infusion','Power Infusion: active'}, {'inner','Inner Focus: next cast free'}, {'nova','Searing Light: free Holy Nova proc'}, {'redemption','Spirit of Redemption: free spell'}}) do local k=a[1]; text(p,0,y,w-110,25,a[2]); W.Button(p,w-100,y,100,25,S.conditions[k] and 'On' or 'Off',function() S.conditions[k]=not S.conditions[k]; refresh() end,S.conditions[k]); y=y+29 end
   y=section(p,y,w,'Diagnostics and exports')
-  text(p,0,y,w,23,T('Client build: %s | Data: %s',tostring(c.build),L(S.dataBuild)),C.muted,11); y=y+26
+  text(p,0,y,w,23,T('Client build: %s | Addon: %s | Data: %s',tostring(c.build),L(S.version),S.dataBuild),C.muted,11); y=y+26
   for _,v in ipairs(c.warnings) do y=note(p,y,w,v,C.warn) end
   W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,230,27,'Copy all spell data',function() local all={}; for _,view in ipairs({'single','multi'}) do for _,r in ipairs(S.Rows(c,view)) do all[#all+1]=r end end; U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
   return y

@@ -41,7 +41,41 @@ r=S.Calculate(spell('mending',3),c,5); near(r.amount,(413+500*.43)*1.1*5)
 local rows=S.Rows(c,'multi'); local count=0; for _,v in ipairs(rows) do if v.spell.key=='prayer' and v.rank==5 then count=count+1; near(v.amount,v.perTarget*v.targets) end end; ok(count==5,'five group rows')
 local f,dom=S.Frontier({{id='a',standard=true,hps=4,hpm=4},{id='b',standard=true,hps=3,hpm=3},{id='c',standard=true,hps=5,hpm=2}}); ok(#f==2 and dom.b and not dom.a)
 local single=S.Rows(c,'single'); local filtered=S.Filter(single,{hideUnlearned=true,highest=true}); for _,v in ipairs(filtered) do if v.spell.key=='greater' then ok(v.rank==5) end end
-S.Sort(single,{sort='hpm',descending=true}); ok(single[1].hpm>=single[2].hpm)
+-- Rank filtering honors the availability toggle, including entirely unlearned families.
+local partial=S.Copy(c); partial.known={[g.id]=false}
+local allRanks=S.Rows(partial,'single')
+local function checkHighest(rows,key,rank,available,expected)
+  local count=0
+  for _,row in ipairs(rows) do if row.spell.key==key then
+    count=count+1; ok(row.rank==rank and row.eligible==available,'highest rank/availability')
+  end end
+  ok(count==expected,'highest rows count')
+end
+checkHighest(S.Filter(allRanks,{highest=true,hideUnlearned=false}),'greater',5,false,1)
+checkHighest(S.Filter(allRanks,{highest=true,hideUnlearned=true}),'greater',4,true,1)
+local learner=S.Copy(c); learner.level=1
+checkHighest(S.Filter(S.Rows(learner,'single'),{highest=true,hideUnlearned=false}),'greater',5,false,1)
+checkHighest(S.Filter(S.Rows(learner,'single'),{highest=true,hideUnlearned=true}),'greater',5,false,0)
+local partialMulti=S.Copy(c)
+local prayer5=spell('prayer',5); partialMulti.known={[prayer5.id]=false}
+checkHighest(S.Filter(S.Rows(partialMulti,'multi'),{highest=true,hideUnlearned=false}),'prayer',5,false,5)
+checkHighest(S.Filter(S.Rows(partialMulti,'multi'),{highest=true,hideUnlearned=true}),'prayer',4,true,5)
+S.Sort(single,{sort='hpm',descending=true,grouped=true}); ok(single[1].hpm>=single[2].hpm)
+for i=2,#single do if single[i].hpm then ok(single[i-1].hpm>=single[i].hpm,'sorting ignores obsolete grouping') end end
+-- Independent normalized chart viewports, pan bounds and line clipping.
+local fit={zoom=1,x=0,y=0}
+local zoom=S.ChartZoom(fit,2,.75,.2)
+near(zoom.zoom,2); near(zoom.x,.375); near(zoom.y,.1)
+near(zoom.x+.75/zoom.zoom,.75); near(zoom.y+.2/zoom.zoom,.2)
+local zoomOut=S.ChartZoom(zoom,.5,.75,.2); near(zoomOut.zoom,1); near(zoomOut.x,0); near(zoomOut.y,0)
+local maxZoom=S.ChartZoom(fit,64); near(maxZoom.zoom,16)
+local pan=S.ChartPan(zoom,10,-10); near(pan.x,.5); near(pan.y,0)
+local x1,y1,x2,y2=S.ChartClip(-1,.5,2,.5,0,0,1,1); near(x1,0); near(x2,1); near(y1,.5); near(y2,.5)
+x1,y1,x2,y2=S.ChartClip(.5,2,.5,-2,0,0,1,1); near(x1,.5); near(x2,.5); near(y1,1); near(y2,0)
+x1,y1,x2,y2=S.ChartClip(-1,-1,2,2,0,0,1,1); near(x1,0); near(y1,0); near(x2,1); near(y2,1)
+ok(S.ChartClip(-2,2,-1,2,0,0,1,1)==nil,'fully outside segment rejected')
+ok(S.ChartClip(-1,.5,-1,.6,0,0,1,1)==nil,'parallel outside segment rejected')
+
 local family,breaks=S.Breakpoints(c,'greater',2000); ok(#family==5 and #breaks>=2,'breakpoints'); ok(breaks[1].spell.rank==5)
 local original=S.Calculate(g,c).amount
 c.rankOverrides={[g.id]={coefficient=1,min=1000,max=1000}}; near(S.Calculate(g,c).amount,original); c.rankOverrides=nil
@@ -53,7 +87,7 @@ shield.talents={penance=1,twin=5}; shield.power=500; near(S.Calculate(spell('pen
 shield.disciplineTuning=false; near(S.Calculate(spell('penance',4),shield).amount,(425+500*.19)*1.1*3)
 local detect={classData=S.Priest,talents={soul=1,mental=3},api={[10901]={cost=180}}}; ok(S.DetectDisciplineTuning(detect)==true)
 detect.api[10901].cost=382; ok(S.DetectDisciplineTuning(detect)==false)
-SaritusHealCraftDB.rankGrace=99; SaritusHealCraftDB.holyCritMode='included'; S.LoadSettings(); ok(S.db.rankGrace==nil and S.db.holyCritMode==nil and S.overrides.ranks==nil)
+SaritusHealCraftDB.rankGrace=99; SaritusHealCraftDB.holyCritMode='included'; SaritusHealCraftDB.grouped=true; S.LoadSettings(); ok(S.db.rankGrace==nil and S.db.holyCritMode==nil and S.overrides.ranks==nil and S.db.grouped==nil)
 -- Live diagnostic costs observed on build 71139 (31/20 Discipline/Holy).
 local d=S.Copy(c); d.talents={improved=3,mental=3,soul=1,fury=5}; d.haste=15
 for _,case in ipairs({{'greater',1,314},{'renew',2,58},{'nova',1,166},{'penance',1,127},{'penance',3,229},{'shield',10,382}}) do
@@ -114,6 +148,10 @@ function methods:SetFrameStrata(v) self.strata=v end
 function methods:SetFrameLevel(v) self.level=v end
 function methods:GetStringWidth() return #self.text*7 end
 function methods:GetWidth() return self.width end; function methods:GetHeight() return self.height end
+function methods:GetLeft() return self.left or 0 end; function methods:GetTop() return self.top or 0 end
+function methods:GetEffectiveScale() return self.effectiveScale or 1 end
+function methods:SetStartPoint(_,_,x,y) self.startX=x;self.startY=y end
+function methods:SetEndPoint(_,_,x,y) self.endX=x;self.endY=y end
 function methods:GetFrameLevel() return 1 end; function methods:GetFont() return 'font.ttf' end
 function methods:GetPoint() return 'CENTER',nil,'CENTER',0,0 end
 function methods:CreateFontString() return frame(self) end; function methods:CreateTexture() return frame(self) end; function methods:CreateLine() return frame(self) end
@@ -144,7 +182,8 @@ ok(texts['Show minimap launcher'] and texts['Window scale (0.7–1.3)'],'global 
 ok(buttons['Copy diagnostics'] and buttons['Copy all spell data'] and not buttons['Copy visible spell data'],'consolidated exports')
 buttons['Copy all spell data'].scripts.OnClick(); ok(S.UI.copyFrame:IsShown()); local exported=S.UI.copyFrame.edit:GetText(); ok(exported:find('Greater Heal',1,true) and exported:find('Prayer of Healing',1,true),'all-view export retained'); S.UI.copyFrame:Hide()
 S.UI.tab='Spells'; S.UI:Render(true); buttons=visibleText(S.UI.pool,'button')
-for _,name in ipairs({'Highest ranks','Hide unlearned','Group spells','Hide dominated','Include buffs','Activated conditions'}) do ok(buttons['[x] '..name] or buttons['[ ] '..name],'local control: '..name) end
+for _,name in ipairs({'Highest ranks','Hide unlearned','Hide dominated','Include buffs','Activated conditions'}) do ok(buttons['[x] '..name] or buttons['[ ] '..name],'local control: '..name) end
+ok(not buttons['[x] Group spells'] and not buttons['[ ] Group spells'],'grouping removed')
 S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
 local hoverCount=0; local firstDot
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do
@@ -181,7 +220,52 @@ firstDot.motionFocus=false; S.UI.scroll.mouseOver=false; GameTooltip.SetText=sav
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then dot.scripts.OnClick(); ok(S.UI.details:IsShown()); S.UI.details:Hide(); break end end
 local oldContext=S.Context; S.Context=function() local c=oldContext(); c.warnings={}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='','no boilerplate footer'); S.Context=oldContext
 S.Context=function() local c=oldContext(); c.warnings={'Useful warning'}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='Useful warning','actual warnings retained'); S.Context=oldContext
-S.UI.tab='Analysis'; S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
+-- Zoom, pan, reset, cursor anchoring and graph independence through the actual UI callbacks.
+local frontier=S.UI.activeChart; local key=frontier.key
+local function chartButton(title)
+  local b=visibleText(S.UI.pool,'button')[title]; ok(b and b.scripts.OnClick,'chart button: '..title); b.scripts.OnClick()
+end
+chartButton('+'); near(S.UI:ChartView(key).zoom,2); near(S.UI.activeChart.xmax-S.UI.activeChart.xmin,(frontier.xmax-frontier.xmin)/2)
+local left=S.UI.activeChart.xmin; chartButton('Right'); ok(S.UI.activeChart.xmin>left)
+local low=S.UI.activeChart.ymin; chartButton('Up'); ok(S.UI.activeChart.ymin>low)
+local function visibleLinesWithinPlot()
+  local plot=S.UI.activeChart
+  local function inside(x,y) return x>=plot.gx-1e-6 and x<=plot.gx+plot.gw+1e-6 and -y>=plot.gy-1e-6 and -y<=plot.gy+plot.gh+1e-6 end
+  for _,line in ipairs(S.UI.pool.items.line or {}) do
+    if line.line and line.line:IsVisible() then
+      ok(inside(line.line.startX,line.line.startY) and inside(line.line.endX,line.line.endY),'line segment clipped to viewport')
+    end
+  end
+end
+visibleLinesWithinPlot()
+chartButton('Reset zoom'); near(S.UI:ChartView(key).zoom,1)
+local oldCtrl,oldCursor=IsControlKeyDown,GetCursorPosition
+local ctrl=true; IsControlKeyDown=function() return ctrl end
+local plot=S.UI.activeChart
+S.UI.scroll.left=100; S.UI.scroll.top=900; S.UI.scroll.effectiveScale=1.2
+S.UI.scroll:SetVerticalScroll(80)
+GetCursorPosition=function() return (100+plot.gx+plot.gw*.7)*1.2,(900-plot.gy-plot.gh*.75+S.UI.scroll:GetVerticalScroll())*1.2 end
+local wheel=S.UI.scroll.scripts.OnMouseWheel
+wheel(S.UI.scroll,1); near(S.UI:ChartView(key).zoom,2); near(S.UI:ChartView(key).x,.35); near(S.UI:ChartView(key).y,.125)
+wheel(S.UI.scroll,-1); near(S.UI:ChartView(key).zoom,1)
+-- Mouse-wheel forwarding also works when a spell point receives the event.
+for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
+  dot.scripts.OnMouseWheel(dot,1); near(S.UI:ChartView(key).zoom,2); break
+end end
+chartButton('Reset zoom')
+ctrl=false; S.UI.scroll:SetVerticalScroll(100); wheel(S.UI.scroll,1); near(S.UI.scroll:GetVerticalScroll(),48); near(S.UI:ChartView(key).zoom,1)
+ctrl=true; GetCursorPosition=function() return 0,0 end
+wheel(S.UI.scroll,-1); near(S.UI.scroll:GetVerticalScroll(),100); near(S.UI:ChartView(key).zoom,1)
+IsControlKeyDown,GetCursorPosition=oldCtrl,oldCursor
+chartButton('+'); near(S.UI:ChartView(key).zoom,2)
+S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
+local breakKey=S.UI.activeChart.key; ok(breakKey~=key); near(S.UI:ChartView(breakKey).zoom,1)
+chartButton('+'); near(S.UI:ChartView(breakKey).zoom,2); visibleLinesWithinPlot()
+local zoomed=S.UI.activeChart
+chartButton('-'); near(S.UI:ChartView(breakKey).zoom,1); ok(S.UI.activeChart.xmax-S.UI.activeChart.xmin>zoomed.xmax-zoomed.xmin)
+S.db.graph='frontier'; S.UI:Render(); near(S.UI:ChartView(key).zoom,2); chartButton('Reset zoom')
+S.db.graph='breakpoints'; S.UI:Render(); near(S.UI:ChartView(breakKey).zoom,1)
+
 ctx=S.Context(); S.UI:Details(S.Calculate(g,ctx),ctx); ok(S.UI.details:IsShown()); S.UI:CopyText(S.DiagnosticText(ctx),'Test'); ok(S.UI.copyFrame:IsShown())
 combat=true; ev.scripts.OnEvent(ev,'PLAYER_REGEN_DISABLED'); ok(not S.UI.frame:IsShown()); S.UI:Toggle(); ok(not S.UI.frame:IsShown()); combat=false; ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED'); ok(not S.UI.frame:IsShown())
 -- Shaman mechanics and actual class dispatch (mocked Forever client).
@@ -203,6 +287,11 @@ local sp=S.Calculate(spring,sh,1,false); near(sp.manaGain,10*1.25*150); near(sp.
 local mt=S.Calculate(tide,sh,1,false); near(mt.manaGain,290*1.25*4); near(mt.cooldown,300)
 local ws=S.Calculate(water,sh,1,false); near(ws.manaGain,360); sh.relic={waterCharges=1}; near(S.Calculate(water,sh,1,false).manaGain,480); sh.relic={hwCost=.05}; near(S.Calculate(hw,sh,1,false).cost,530); sh.relic={lhwCrit=4}; near(S.Calculate(lhw,sh,1,false).crit,.24); sh.relic={riptideCost=.05}; near(S.Calculate(rip,sh,1,false).cost,197); sh.relic=nil
 local multi=S.Rows(sh,'multi'); local single=S.Rows(sh,'single'); ok(#multi==34 and #single==28,'row counts'); local h,m=S.Leaders(multi); ok(h and h.spell.key=='chain' and m.spell.key=='chain'); h,m=S.Leaders(multi,'totem'); ok(h.spell.key=='stream' and m.spell.key=='stream'); local f=S.Frontier(multi,'totem'); ok(#f>0); local f2=S.Frontier(multi); for _,v in ipairs(f2) do ok(v.spell.key=='chain') end
+local shPartial=S.Copy(sh); shPartial.known[hw.id]=false; shPartial.known[ch.id]=false
+checkHighest(S.Filter(S.Rows(shPartial,'single'),{highest=true,hideUnlearned=false}),'hw',10,false,1)
+checkHighest(S.Filter(S.Rows(shPartial,'single'),{highest=true,hideUnlearned=true}),'hw',9,true,1)
+checkHighest(S.Filter(S.Rows(shPartial,'multi'),{highest=true,hideUnlearned=false}),'chain',3,false,3)
+checkHighest(S.Filter(S.Rows(shPartial,'multi'),{highest=true,hideUnlearned=true}),'chain',2,true,3)
 sh.settings.conditional=true; local has=false; for _,v in ipairs(S.Rows(sh,'multi')) do if v.condition and v.spell.key=='chain' then has=true end end; ok(has); sh.settings.conditional=false
 local ranks,breaks=S.Breakpoints(sh,'hw',1000); ok(#ranks==10 and #breaks>0); ok(S.ExportSpells(sh,multi):find('Jump 3',1,true))
 sh.api={[hw.id]={cost=558,cast=2}}; local tuning,src=H.DetectTuning(sh); ok(tuning and src:find('Live')); sh.api[hw.id]={cost=589,cast=2.5}; tuning=H.DetectTuning(sh); ok(not tuning); sh.api={}; ok(not H.DetectTuning(sh))
@@ -317,6 +406,18 @@ dc.conditions.dreamstate=true; near(S.Calculate(inn,dc,1,true).manaGain,1440); d
 dc.api={[ht.id]={cast=2.3,cost=777}}; dc.useAPICost=true; dc.useAPITiming=true; near(S.Calculate(ht,dc).cast,2.3); near(S.Calculate(ht,dc).cost,777); dc.api={}
 local ds,dm=S.Rows(dc,'single'),S.Rows(dc,'multi'); ok(#ds==52 and #dm==35,'Druid row counts including each Swiftmend source rank')
 local cnt=0; for _,v in ipairs(S.Filter(ds,{highest=true,hideUnlearned=true})) do if v.spell.key=='swiftmend' then cnt=cnt+1; ok(v.sourceSpell.rank==11 or v.sourceSpell.rank==9) end end; ok(cnt==2)
+local partialD=S.Copy(dc); partialD.known={[dru('rejuv',11).id]=false,[rg.id]=false}
+for _,hide in ipairs({true,false}) do
+  local sourceCount=0
+  for _,row in ipairs(S.Filter(S.Rows(partialD,'single'),{highest=true,hideUnlearned=hide})) do
+    if row.spell.key=='swiftmend' then
+      local wanted=(row.sourceSpell.key=='rejuv' and 11 or 9)-(hide and 1 or 0)
+      ok(row.sourceSpell.rank==wanted and row.eligible==hide,'Swiftmend source-rank availability')
+      sourceCount=sourceCount+1
+    end
+  end
+  ok(sourceCount==2)
+end
 for _,v in ipairs(ds) do if v.spell.key=='swiftmend' then ok(not v.standard and v.sourceSpell~=nil) end end
 local _,domD=S.Frontier(dm); ok(domD[tr5.id]==nil)
 local br,brk=S.Breakpoints(dc,'rejuv',2000); ok(#br==11 and #brk>0)
@@ -422,11 +523,22 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
     ok(export:find('Zauber\tRang\tZiele',1,true),'German export headers')
   end
   local diag=S.DiagnosticText(german); ok(diag:find('Talente:',1,true) and diag:find('Hilfreiche Auren:',1,true),'German diagnostics')
+  ok(diag:find('Daten: 1.60.1.71427\n',1,true) and not diag:find('Hotfix 11.',1,true),'concise diagnostics metadata')
+  S.UI.tab='Character'; S.UI:Render(true); local charTexts=visibleText(S.UI.pool,'text')
+  local school=class=='PRIEST' and 'Heilig' or 'Natur'
+  ok(charTexts[school..'-Krit (%)'] and not charTexts[school..'-Krit (%) — API / effektiv'],'simplified German crit label')
   S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
   for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
     dot.scripts.OnEnter(dot); ok(S.UI.pool.dotHover:IsShown(),'German tooltip visible'); dot.scripts.OnLeave(dot); break
   end end
   S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
+  local bk=S.UI.activeChart.key
+  local zb=visibleText(S.UI.pool,'button'); ok(zb['Zoom zurücksetzen'] and zb['Links'] and zb['Rechts'] and zb['Hoch'] and zb['Runter'],'German chart controls')
+  if S.UI:ChartView(bk).zoom<16 then zb['+'].scripts.OnClick(); ok(S.UI:ChartView(bk).zoom>1) end
+  visibleText(S.UI.pool,'button')['Zoom zurücksetzen'].scripts.OnClick()
+  local breakLabels=visibleText(S.UI.pool,'text'); local rankTransition=false
+  for title in pairs(breakLabels) do if title:find('Heilkraft -> ',1,true) then rankTransition=true end; ok(not title:find('→',1,true),'no unsupported arrow glyph') end
+  ok(rankTransition,'German rank transition')
   S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button')
   ok(langButtons['Diagnose kopieren'] and langButtons['Alle Zauberdaten kopieren'])
   langButtons['Diagnose kopieren'].scripts.OnClick(); ok(S.UI.copyFrame.title:GetText()=='Charakterdiagnose'); S.UI.copyFrame:Hide()

@@ -13,23 +13,22 @@ function S.Frontier(rows,category)
   table.sort(f,function(a,b) return a.hpm<b.hpm end); return f,dom
 end
 function S.Filter(rows,q)
-  local maxrank={}; local anyrank={}
+  local maxrank={}
   for _,r in ipairs(rows) do
     local key=r.rankGroup or r.spell.key; local rank=r.comparisonRank or r.rank
-    anyrank[key]=math.max(anyrank[key] or 0,rank)
-    if r.eligible then maxrank[key]=math.max(maxrank[key] or 0,rank) end
+    -- Select the highest rank among the rows that the availability filter allows.
+    if not q.hideUnlearned or r.eligible then maxrank[key]=math.max(maxrank[key] or 0,rank) end
   end
   local out={}; local _,dom=S.Frontier(rows)
   for _,r in ipairs(rows) do
     local needle=q.search and S.Fold(q.search) or ''
-    if (not q.hideUnlearned or r.eligible) and (not q.highest or (r.comparisonRank or r.rank)==(maxrank[r.rankGroup or r.spell.key] or anyrank[r.rankGroup or r.spell.key])) and (not q.hideDominated or not dom[r.id]) and (needle=='' or S.Fold(r.name..' R'..r.rank..' '..S.RowName(r)..' R'..r.rank..' '..(S.translations.deDE[r.name] or r.name)..' R'..r.rank..' '..r.rank..' '..(S.RowVariant(r) or '')):find(needle,1,true)) then out[#out+1]=r end
+    if (not q.hideUnlearned or r.eligible) and (not q.highest or (r.comparisonRank or r.rank)==maxrank[r.rankGroup or r.spell.key]) and (not q.hideDominated or not dom[r.id]) and (needle=='' or S.Fold(r.name..' R'..r.rank..' '..S.RowName(r)..' R'..r.rank..' '..(S.translations.deDE[r.name] or r.name)..' R'..r.rank..' '..r.rank..' '..(S.RowVariant(r) or '')):find(needle,1,true)) then out[#out+1]=r end
   end
   return out
 end
 function S.Sort(rows,q)
   table.sort(rows,function(a,b)
     local an,bn=S.Fold(S.RowName(a)),S.Fold(S.RowName(b))
-    if q.grouped and an~=bn then return an<bn end
     local av,bv=a[q.sort],b[q.sort]
     if q.sort=='name' then av,bv=an,bn end
     if av==nil or bv==nil then if av~=bv then return av~=nil end
@@ -81,4 +80,36 @@ function S.Breakpoints(c,key,limit)
     x=x+step
   end
   return rows,points,limit
+end
+
+
+-- Chart viewports are normalized to the full data domain. Zoom and pan never
+-- alter the data, eligibility, rank comparisons or performance statistics.
+function S.ChartZoom(view,factor,ax,ay)
+  local old=view.zoom or 1
+  local zoom=S.Clamp(old*factor,1,16)
+  local span=1/zoom; local oldSpan=1/old
+  ax=S.Clamp(ax or .5,0,1); ay=S.Clamp(ay or .5,0,1)
+  return {zoom=zoom,x=S.Clamp(view.x+ax*(oldSpan-span),0,1-span),
+    y=S.Clamp(view.y+ay*(oldSpan-span),0,1-span)}
+end
+function S.ChartPan(view,dx,dy)
+  local span=1/view.zoom
+  return {zoom=view.zoom,x=S.Clamp(view.x+dx*span,0,1-span),
+    y=S.Clamp(view.y+dy*span,0,1-span)}
+end
+-- Clip line segments to the visible data rectangle before mapping to pixels.
+-- Liang-Barsky; preserves crossings whose endpoints both lie outside.
+function S.ChartClip(x1,y1,x2,y2,xmin,ymin,xmax,ymax)
+  local dx,dy=x2-x1,y2-y1; local lo,hi=0,1
+  local function edge(p,q)
+    if p==0 then return q>=0 end
+    local t=q/p
+    if p<0 then if t>hi then return false end; lo=math.max(lo,t)
+    else if t<lo then return false end; hi=math.min(hi,t) end
+    return true
+  end
+  if edge(-dx,x1-xmin) and edge(dx,xmax-x1) and edge(-dy,y1-ymin) and edge(dy,ymax-y1) then
+    return x1+lo*dx,y1+lo*dy,x1+hi*dx,y1+hi*dy
+  end
 end

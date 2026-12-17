@@ -53,9 +53,8 @@ Klicke auf eine Spaltenüberschrift, um danach zu sortieren. Klicke erneut, um d
 
 - **Einzelziel:** Geringe Heilung, Heilung, Große Heilung, Blitzheilung, Erneuerung, Sühne, Machtwort: Schild und zutreffende Volksfähigkeiten. Bei entsprechendem Talent ist die Selbstheilung durch Heilige Bindung in der potenziellen Blitzheilung enthalten. Schamanen sehen Welle der Heilung, Geringe Welle der Heilung, Springflut und manabezogene Fähigkeiten. Druiden sehen Heilende Berührung, Verjüngung, Nachwachsen, Rasche Heilung und Anregen.
 - **Mehrere Ziele:** Gebet der Heilung und Heilige Nova haben separate Zeilen für ein bis fünf Ziele. Gebet der Besserung setzt voraus, dass alle modellierten Aufladungen auslösen. Kettenheilung hat eigene Zeilen für ein, zwei oder drei Ziele; jeder Sprung heilt halb so viel wie der vorherige. Das Totem des heilenden Flusses hat Zeilen für ein bis fünf Gruppenmitglieder. Wildwuchs und Gelassenheit haben Zeilen für ein bis fünf betroffene Gruppenmitglieder.
-- **Höchste Ränge:** Zeigt nur den höchsten verfügbaren Rang jeder Zauberfamilie. Bei Rasche Heilung bleibt der höchste verfügbare Quellrang jedes HoT erhalten.
+- **Höchste Ränge:** Zeigt nur den höchsten Rang jeder Zauberfamilie unter Berücksichtigung von **Nur erlernte**. Ist dieser Filter aktiv, wird der höchste erlernte/verfügbare Rang angezeigt. Andernfalls wird der höchste modellierte Rang auch dann angezeigt, wenn er noch nicht verfügbar ist. Bei Rasche Heilung gilt dies separat für den Quellrang jedes HoT.
 - **Nur erlernte:** Blendet nicht verfügbare Ränge aus. Deaktiviere den Filter, um hypothetische Zauber zu betrachten; sie erscheinen grau und zählen nicht zu den normalen Spitzenwerten.
-- **Zauber gruppieren:** Gruppiert Zeilen nach Zauberfamilie, statt über alle Zauber hinweg zu sortieren.
 - **Unterlegene ausbl.:** Blendet normale verfügbare Ränge aus, wenn ein anderer Rang sowohl bei HPS als auch HPM mindestens gleich gut und bei mindestens einer Kennzahl besser ist.
 - **Suche:** Gib einen Zaubernamen oder Rang ein und bestätige mit der Eingabetaste. Leere das Feld und bestätige erneut, um die Suche zurückzusetzen. Englische Zaubernamen werden ebenfalls gefunden.
 - **Buffs einbeziehen:** Nutzt aktuelle Effektivwerte oder zuvor erfasste Basiswerte ohne Buffs (siehe Charakter).
@@ -81,6 +80,8 @@ Erneuerung wird mit voller Dauer, Heilung pro Tick und Wirkungs-HPS angezeigt. S
 Druidische Zauberdetails trennen direkte Heilung, periodische Heilung und Blüte bei natürlichem Ablauf. Verjüngung und Nachwachsen berücksichtigen zusätzliche Ticks durch Pracht der Natur und zutreffende Ausrüstung; Wildwuchs zeigt sowohl den ersten und letzten als auch den durchschnittlichen Tick. Rasche Heilung besitzt für jeden Quellrang von Verjüngung oder Nachwachsen eine eigene Zeile. Der Zauber benötigt einen bestehenden eigenen HoT, verbraucht diesen nicht und rechnet dessen vorherige Kosten und Heilung nicht erneut an. Sind beide HoTs aktiv, wird die größere volle periodische Heilung verwendet. Anregen zeigt einen geschätzten willenskraftbasierten Bruttomanarückfluss; der tatsächliche Nutzen hängt von der Regeneration und dem fehlenden Mana des Ziels ab.
 
 ## Analyse
+
+Beide Diagramme lassen sich von 1x bis 16x vergrößern. Nutze **+** und **-**, um um die aktuelle Mitte zu zoomen, oder halte **Strg** gedrückt und scrolle mit dem Mausrad über das Diagramm, um den Bereich unter dem Mauszeiger zu vergrößern oder zu verkleinern. Die Richtungsschaltflächen verschieben den sichtbaren Ausschnitt bei einer Vergrößerung. **Zoom zurücksetzen** stellt das vollständige Diagramm wieder her. Jedes Diagramm und jede Kategorie bzw. Zauberfamilie behält ihren eigenen Zoom während der aktuellen Sitzung. Ohne Strg scrollt das Mausrad weiterhin das Fenster. Der Zoom verändert nur den sichtbaren Ausschnitt, nicht die Berechnung, Rangfolge oder Effizienzgrenzen.
 
 ### HPS vs. HPM
 

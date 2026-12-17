@@ -53,9 +53,8 @@ Click any column header to sort; click it again to reverse the order. The highes
 
 - **Single target:** Lesser Heal, Heal, Greater Heal, Flash Heal, Renew, Penance, Power Word: Shield and applicable racial abilities. Holy Binding self-healing is included in Flash Heal's potential when talented. For Shamans, Healing Wave, Lesser Healing Wave, Riptide and mana-resource abilities are shown. For Druids, Healing Touch, Rejuvenation, Regrowth, Swiftmend and Innervate are shown.
 - **Multi-target:** Prayer of Healing and Holy Nova have separate rows for one through five targets. Prayer of Mending assumes all modeled charges trigger. Chain Heal has separate rows for one, two or three targets (each jump is half the previous one); Healing Stream Totem has rows for one through five group members. Druid Wild Growth and Tranquility have separate rows for one through five affected party members.
-- **Highest ranks:** Show only the highest available rank per spell family. For Swiftmend, retain the highest available source rank of each HoT.
+- **Highest ranks:** Show only the highest rank per spell family among the ranks allowed by **Hide unlearned**. If unlearned ranks are hidden, this is the highest learned/available rank; otherwise, it is the highest modeled rank even when unavailable. For Swiftmend, the same rule applies separately to the source rank of each HoT.
 - **Hide unlearned:** Hide unavailable ranks. Turn it off to explore hypothetical spells; these appear dimmed and are excluded from normal performance leaders.
-- **Group spells:** Group rows by spell family rather than sorting across all spells.
 - **Hide dominated:** Hide eligible normal ranks that another rank matches or exceeds in both HPS and HPM, and strictly exceeds in at least one of the two metrics.
 - **Search:** Enter a spell name or rank and press Enter. Clear the field and press Enter to reset the search.
 - **Include buffs:** Use current effective stats or a captured unbuffed baseline (see Character below).
@@ -82,6 +81,8 @@ Druid spell details separate direct healing, periodic healing and Bloom on natur
 
 
 ## Analysis
+
+Both charts support zooming from 1x to 16x. Use the **+** and **-** buttons to zoom around the current center, or hold **Ctrl** and scroll the mouse wheel over the plot to zoom around the pointer. The directional buttons move the visible area when zoomed in; **Reset zoom** restores the full graph. Each graph and selected category or spell family remembers its own zoom during the current session. Ordinary mouse-wheel scrolling still scrolls the window. Zoom changes the displayed region only, not the underlying calculation, rankings or efficiency transitions.
 
 ### HPS vs HPM
 

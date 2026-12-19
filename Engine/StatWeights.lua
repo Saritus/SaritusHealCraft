@@ -191,31 +191,55 @@ function S.ImpactScore(original,improved,reference)
   if math.abs(gain)<1e-10 then gain=0 end
   return gain/reference*10000
 end
-function S.StatWeights(context,metric,duration,increment,view)
+-- A common power-of-ten adjustment preserves the ratio of every absolute gain.
+-- Use the median non-zero absolute gain, not the largest outlier, to avoid
+-- tiny scores for most spells. All-zero and unavailable datasets stay unchanged.
+function S.WeightReference(reference,gains)
+  if reference<=0 or #gains==0 then return reference end
+  table.sort(gains)
+  local median=(gains[math.floor((#gains+1)/2)]+gains[math.ceil((#gains+1)/2)])/2
+  if median<=0 then return reference end
+  while median/reference*10000<1-1e-10 and reference/10>0 do reference=reference/10 end
+  return reference
+end
+function S.StatWeights(context,metric,duration,view)
   local c=S.WeightContext(context); local sets={single=S.Rows(c,'single'),multi=S.Rows(c,'multi')}
   local reference,modelReference=0,0
-  local baseline={}
-  -- Both views, all ranks and targets; filters never change the reference.
-  for _,rows in pairs(sets) do for _,row in ipairs(rows) do
-    local value=S.WeightPerformance(row,c,metric,duration)
-    baseline[row.id]=value
-    if S.Number(value) then modelReference=math.max(modelReference,value); if row.eligible then reference=math.max(reference,value) end end
-  end end
-  if reference<=0 then reference=modelReference end
+  local learnedGains,modelGains={},{}
   local variants={}
-  for _,def in ipairs(S.weightStats) do variants[def[1]]=S.WeightDelta(c,def[1],increment) end
-  local result,maxAbs={},0
-  for _,row in ipairs(sets[view] or {}) do
+  for _,def in ipairs(S.weightStats) do variants[def[1]]=S.WeightDelta(c,def[1],1) end
+  local results={single={},multi={}}
+  -- Both views, all ranks and targets; filters never change the reference.
+  for _,v in ipairs({'single','multi'}) do for _,row in ipairs(sets[v]) do
     if row.spell.kind~='resource' and row.amount>0 then
-      local original=baseline[row.id]; row.weights={}; row.weightBaseline=original
+      local original=S.WeightPerformance(row,c,metric,duration)
+      if S.Number(original) then
+        modelReference=math.max(modelReference,original)
+        if row.eligible then reference=math.max(reference,original) end
+      end
+      row.weights={}; row.weightBaseline=original
       for _,def in ipairs(S.weightStats) do
         local key=def[1]; local alt=variants[key]
         local changed=S.WeightPerformance(recalc(row,alt),alt,metric,duration)
-        local impact=S.ImpactScore(original,changed,reference)
-        row.weights[key]={before=original,after=changed,score=impact,gain=impact and changed-original or nil,relative=impact and original>0 and (changed-original)/original*100 or nil}
-        if impact then maxAbs=math.max(maxAbs,math.abs(impact)) end
+        local gain=S.Number(original) and S.Number(changed) and changed-original or nil
+        if gain and math.abs(gain)<1e-10 then gain=0 end
+        row.weights[key]={before=original,after=changed,gain=gain,relative=gain and original>0 and gain/original*100 or nil}
+        if gain and gain~=0 then
+          local magnitude=math.abs(gain); modelGains[#modelGains+1]=magnitude
+          if row.eligible then learnedGains[#learnedGains+1]=magnitude end
+        end
       end
-      result[#result+1]=row
+      results[v][#results[v]+1]=row
+    end
+  end end
+  if reference<=0 then reference=modelReference end
+  reference=S.WeightReference(reference,#learnedGains>0 and learnedGains or modelGains)
+  local result,maxAbs=results[view] or {},0
+  for _,row in ipairs(result) do
+    for _,def in ipairs(S.weightStats) do
+      local a=row.weights[def[1]]
+      a.score=S.ImpactScore(a.before,a.after,reference)
+      if a.score then maxAbs=math.max(maxAbs,math.abs(a.score)) end
     end
   end
   return result,reference,maxAbs

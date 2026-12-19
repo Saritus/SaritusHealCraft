@@ -575,22 +575,43 @@ dx=S.WeightDelta(dw,'intellect',1); near(dx.power,400+.275); near(dx.crit,10+1.1
 dx=S.WeightDelta(dw,'spirit',1); near(dx.spirit,201.2075)
 near(S.ImpactScore(400,400.32,1000),3.2); near(S.ImpactScore(1000,1000.48,1000),4.8)
 near(S.ImpactScore(50,49,100),-100); ok(S.ImpactScore(5,6,0)==nil and S.ImpactScore(nil,6,100)==nil)
-local matrix,ref=S.StatWeights(wx,'hps',300,1,'single')
+local matrix,ref=S.StatWeights(wx,'hps',300,'single')
 local byID={}; for _,row in ipairs(matrix) do byID[row.id]=row end
-local goal=S.Calculate(g,wx); local record=byID[goal.id]; ok(record and ref>goal.hps,'common maximum includes multi-target spells')
+local goal=S.Calculate(g,wx); local record=byID[goal.id]; ok(record and ref>0,'common reference exists')
 near(record.weights.power.gain,S.Calculate(g,S.WeightDelta(wx,'power',1)).hps-goal.hps)
 near(record.weights.power.score,record.weights.power.gain/ref*10000)
 near(record.weights.mp5.score,0)
-local _,refMulti=S.StatWeights(wx,'hps',300,1,'multi'); near(ref,refMulti)
+local multiRows,refMulti=S.StatWeights(wx,'hps',300,'multi'); near(ref,refMulti)
+local baselineMax,learned=0,{}
+for _,rows in ipairs({matrix,multiRows}) do for _,row in ipairs(rows) do if row.eligible then
+  baselineMax=math.max(baselineMax,row.weightBaseline or 0)
+  for _,stat in ipairs(S.weightStats) do local gain=row.weights[stat[1]].gain
+    if gain and gain~=0 then learned[#learned+1]=math.abs(gain) end
+  end
+end end end
+near(ref,S.WeightReference(baselineMax,learned),'reference uses both views and learned marginal gains')
+ok(ref<=baselineMax and (learned[math.floor((#learned+1)/2)]+learned[math.ceil((#learned+1)/2)])/2/ref*10000>=1-1e-9,'readable median')
+
 local filtered=S.Filter(matrix,{search='Greater Heal',hideUnlearned=true,highest=true}); ok(#filtered==1 and filtered[1].weights.power.score==record.weights.power.score)
 local sorted=S.SortWeights(matrix,'power',true); for i=2,#sorted do
   if sorted[i].weights.power.score then ok(sorted[i-1].weights.power.score>=sorted[i].weights.power.score,'stat sort descending') end
 end
-local _,refMore=S.StatWeights(wx,'hps',300,50,'single'); near(refMore,ref)
+-- A tenfold common scale adjustment preserves every score ratio. Ignore
+-- outliers in deciding readability; all-zero/no-reference stays untouched.
+near(S.WeightReference(1000,{.01,.02,100}),100)
+near(S.WeightReference(1000,{.001,.002,.003}),10)
+near(S.WeightReference(1000,{.1,.2,100}),1000)
+near(S.WeightReference(1000,{}),1000)
+near(S.WeightReference(0,{.01}),0)
+local oldPrefs=S.Copy(S.db); S.db.weightIncrement=50
+local again,refAgain=S.StatWeights(wx,'hps',300,'single'); near(refAgain,ref)
+for _,row in ipairs(again) do near(row.weights.power.gain,byID[row.id].weights.power.gain) end
+S.LoadSettings(); ok(S.db.weightIncrement==nil and S.defaults.weightIncrement==nil,'obsolete increment migrated')
+for k,v in pairs(oldPrefs) do S.db[k]=v end
 for _,baseContext in ipairs({wx,shw,dw}) do
   for _,metricDef in ipairs(S.weightMetrics) do
-    local rs,refA=S.StatWeights(baseContext,metricDef[1],1200,25,'single')
-    local ms,refB=S.StatWeights(baseContext,metricDef[1],1200,25,'multi')
+    local rs,refA=S.StatWeights(baseContext,metricDef[1],1200,'single')
+    local ms,refB=S.StatWeights(baseContext,metricDef[1],1200,'multi')
     near(refA,refB)
     for _,list in ipairs({rs,ms}) do for _,row in ipairs(list) do
       for _,stat in ipairs(S.weightStats) do
@@ -625,39 +646,39 @@ local wt=S.Copy(wx); wt.liveFreeCast=true; ok(S.WeightPerformance(goal,S.WeightC
 local snap=S.Copy(wx); snap.weightSnapshot={spirit=200,regen=176.25,castingRegen=98.125,talents={meditation=3},setEffects={}}; snap.spirit=240
 dx=S.WeightContext(snap); near(dx.regen,201.25); near(dx.castingRegen,110.625)
 -- UI renders the added view in both languages and classes, including controls,
--- independent reference, scroll hover, details, and custom duration.
+-- independent reference, absence of hover and increment controls, details, and custom duration.
 for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   UnitClass=function() return class,class end
   C_SpellBook.IsSpellKnown=function() return true end
   S.Scan(); if not S.UI.frame:IsShown() then S.UI:Toggle() end
   S.db.language='enUS'; S.db.graph='weights'; S.db.weightMetric='total'; S.db.weightDuration=300
-  S.db.weightIncrement=1; S.db.weightSort='name'; S.db.weightDescending=false; S.db.weightTargets=0
+  S.db.weightSort='name'; S.db.weightDescending=false; S.db.weightTargets=0
   S.db.view='single'; S.db.highest=true; S.db.hideUnlearned=false; S.db.conditional=false; S.UI.search=''; S.UI.tab='Analysis'
   S.UI:Render(true)
   local buttons=visibleText(S.UI.pool,'button')
-  ok(buttons['Stat Weights'] and buttons['Total healing'] and buttons['5m'] and buttons['+1'],'weight controls')
+  ok(buttons['Stat Weights'] and buttons['Total healing'] and buttons['5m'],'weight controls')
+  for _,n in ipairs({1,5,10,25,50}) do ok(not buttons['+'..n],'no increment control') end
+  ok(not visibleText(S.UI.pool,'text')['Stat increase'],'increment label removed')
   ok(not buttons['Reset zoom'],'heatmap has no chart zoom')
   local cell
   for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then cell=w; break end end
-  ok(cell and cell.hoverText:find('Absolute performance gain:',1,true),'stat cell hover')
-  cell.scripts.OnEnter(cell); local hover=S.UI.pool.dotHover; ok(hover:IsShown() and hover.label:GetText():find('Impact Score:',1,true))
-  cell.scripts.OnLeave(cell); ok(not hover:IsShown())
+  ok(cell and not cell.hoverText and not cell.scripts.OnEnter and not cell.scripts.OnLeave,'cell has no hover tooltip')
+  local hover=S.UI.pool.dotHover
   cell.mouseOver=true; S.UI.scroll.mouseOver=true; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05)
-  ok(hover:IsShown() and hover.owner==cell,'stationary stat cell hover')
-  S.UI.scroll.mouseOver=false; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(not hover:IsShown(),'cell outside scroll viewport')
-  cell.mouseOver=false
-
+  ok(not hover or not hover:IsShown(),'stationary mouse does not trigger a cell tooltip')
+  local previousScroll=S.UI.scroll:GetVerticalScroll()
+  cell.scripts.OnMouseWheel(cell,-1); ok(S.UI.scroll:GetVerticalScroll()>=previousScroll,'cell forwards normal scrolling')
+  cell.mouseOver=false; S.UI.scroll.mouseOver=false
   cell.scripts.OnClick(cell); ok(S.UI.details:IsShown()); S.UI.details:Hide()
   buttons['3m'].scripts.OnClick(); ok(S.db.weightDuration==180)
   local edit=S.UI.pool.items.edit[1]; edit:SetText('7.5'); edit.scripts.OnEnterPressed(edit); ok(S.db.weightDuration==450)
-  buttons=visibleText(S.UI.pool,'button'); buttons['+10'].scripts.OnClick(); ok(S.db.weightIncrement==10)
   buttons=visibleText(S.UI.pool,'button'); buttons['HPS'].scripts.OnClick(); ok(S.db.weightMetric=='hps' and not visibleText(S.UI.pool,'button')['5m'])
   buttons=visibleText(S.UI.pool,'button'); buttons['Heal power'].scripts.OnClick(); ok(S.db.weightSort=='power' and S.db.weightDescending)
   buttons=visibleText(S.UI.pool,'button'); buttons['Multi-target'].scripts.OnClick(); ok(S.db.view=='multi')
   buttons=visibleText(S.UI.pool,'button'); buttons['2'].scripts.OnClick(); ok(S.db.weightTargets==2)
   S.db.language='deDE'; S.UI:Render(); buttons=visibleText(S.UI.pool,'button')
   ok(buttons['Attributsgewichtung'] and buttons['Gesamtheilung'] and buttons['Willensk.'],'German heatmap controls')
-  for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then ok(w.hoverText:find('Einflusswert:',1,true)); break end end
+  for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then ok(not w.hoverText and not w.scripts.OnEnter,'German cells have no tooltip'); break end end
   S.UI.frame:Hide()
 end
 GetLocale,C_Spell.GetSpellName,UnitClass,C_SpellBook.IsSpellKnown=savedLocale,savedName,savedClass,savedKnown

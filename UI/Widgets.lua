@@ -139,20 +139,19 @@ end
 -- OnEnter event) does not leave the label permanently hidden. Check the actual
 -- scroll viewport as well: off-screen points must not trigger the popup.
 function W.UpdateDotHover(pool,elapsed)
-  if not pool or not (pool.used.dot or pool.used.weightcell) then return end
+  if not pool or not pool.used.dot then return end
   pool.hoverElapsed=(pool.hoverElapsed or 0)+elapsed
   if pool.hoverElapsed<.04 then return end
   pool.hoverElapsed=0
   if hoverBlocked(pool) or (pool.viewport and not mouseOver(pool.viewport)) then W.HideDotHover(pool); return end
-  local kind=pool.used.weightcell and 'weightcell' or 'dot'
-  local dots=pool.items[kind] or {}; local best
+  local dots=pool.items.dot or {}; local best
   -- Prefer the actual motion focus when available (important for overlapping points).
-  for i=pool.used[kind],1,-1 do
+  for i=pool.used.dot,1,-1 do
     local dot=dots[i]
     if dot:IsVisible() and dot.IsMouseMotionFocus and dot:IsMouseMotionFocus() then best=dot; break end
   end
   if not best then
-    for i=pool.used[kind],1,-1 do
+    for i=pool.used.dot,1,-1 do
       local dot=dots[i]
       if dot:IsVisible() and mouseOver(dot) then best=dot; break end
     end
@@ -175,17 +174,13 @@ function W.Dot(pool,x,y,size,color,tooltip,click)
   W.Place(f,pool.parent,x-hit/2,y-hit/2,hit,hit)
   return f
 end
-function W.WeightCell(pool,x,y,w,h,value,color,tooltip,click,muted)
-  local f=W.Take(pool,'weightcell'); f.hoverText=tooltip
+function W.WeightCell(pool,x,y,w,h,value,color,click,muted)
+  local f=W.Take(pool,'weightcell')
   f:SetBackdropColor(unpack(color)); f:SetBackdropBorderColor(unpack(W.color.edge)); f.label:SetText(value)
   f.label:SetTextColor(unpack(muted and W.color.muted or W.color.text))
   f:EnableMouse(true)
-  if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) end
-  f:SetScript('OnEnter',function(self) W.ShowDotHover(pool,self) end)
-  f:SetScript('OnLeave',function(self) W.HideDotHover(pool,self) end)
-  f:SetScript('OnHide',function(self) W.HideDotHover(pool,self) end)
   f:EnableMouseWheel(true); f:SetScript('OnMouseWheel',function(_,delta) if pool.wheel then pool.wheel(delta) end end)
-  f:SetScript('OnClick',click and function(...) W.HideDotHover(pool); click(...) end or nil)
+  f:SetScript('OnClick',click)
   W.Place(f,pool.parent,x,y,w,h); return f
 end
 function W.Scroll(parent,top,bottom,left,right)

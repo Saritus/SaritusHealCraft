@@ -182,7 +182,8 @@ function U:Plot(p,key,gx,gy,gw,gh,maxX,maxY,xDecimals,yDecimals)
 end
 function U:Analysis(c,w)
   local p=self.pool; local y=self:StatStrip(c,w); y=self:ViewControls(w,y)
-  W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); y=y+35
+  W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); W.Button(p,344,y,166,26,'Stat Weights',function() opt('graph','weights') end,S.db.graph=='weights'); y=y+35
+  if S.db.graph=='weights' then return self:Weights(c,w,y) end
   local cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'}} or {{'All',nil},{'Multi','multi'}}
   if c.class=='SHAMAN' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
   if c.class=='DRUID' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Hybrid','hybrid'}} or {{'All',nil},{'HoT','hot'},{'Channel','channel'}} end
@@ -242,6 +243,93 @@ function U:Analysis(c,w)
   for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,S.SpellRank(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
   y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.DisplaySpellName(b.spell.id,b.spell.name),b.spell.rank),C.accent,12); y=y+24 end
   return note(p,y,w,'Calculated using one target / full duration and the active character model. Curves use the same available client costs or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.')
+end
+-- A single score scale represents absolute improvement, not a row-normalized percentage.
+local function impactText(v)
+  if not S.Number(v) then return '-' end
+  if v==0 then return F(0,1) end
+  local d=1; while math.abs(v)*10^d<.5 and d<6 do d=d+1 end
+  if math.abs(v)*10^d<.5 then return (v<0 and '>' or '<')..F(v<0 and -.000001 or .000001,6) end
+  return F(v,d)
+end
+local function impactColor(v,maxAbs)
+  if not v or v==0 or maxAbs<=0 then return C.alt end
+  local k=.14+.86*math.abs(v)/maxAbs
+  return v>0 and {.08+.10*k,.14+.39*k,.13+.20*k,1} or {.15+.42*k,.09+.07*k,.10+.06*k,1}
+end
+function U:Weights(c,w,y)
+  local p=self.pool; local q=S.db; local metric=q.weightMetric; local duration=q.weightDuration; local increment=q.weightIncrement
+  local mw=(w-24)/5
+  for i,def in ipairs(S.weightMetrics) do
+    local key=def[1]; W.Button(p,(i-1)*(mw+6),y,mw,26,def[2],function() opt('weightMetric',key) end,metric==key)
+  end
+  y=y+34
+  if metric=='total' then
+    text(p,0,y,144,25,'Fight length (min)',C.muted)
+    for i,minutes in ipairs({1,3,5,8,10}) do
+      W.Button(p,148+(i-1)*58,y,52,25,minutes..'m',function() opt('weightDuration',minutes*60) end,duration==minutes*60)
+    end
+    W.Edit(p,444,y,90,25,F(duration/60,4),function(v)
+      local t=S.ParseNumber(v); if S.Number(t) then opt('weightDuration',S.Clamp(S.Round(t*60),30,1200)) else refresh() end
+    end,'Custom fight length in minutes (0.5-20); Enter to apply.')
+    y=y+32
+  end
+  text(p,0,y,144,25,'Stat increase',C.muted)
+  for i,n in ipairs({1,5,10,25,50}) do W.Button(p,148+(i-1)*58,y,52,25,'+'..n,function() opt('weightIncrement',n) end,increment==n) end
+  y=y+32
+  boolBtn(p,0,y,145,'Highest ranks','highest'); boolBtn(p,151,y,142,'Hide unlearned','hideUnlearned')
+  W.Edit(p,299,y,w-299,25,self.search,function(v) U.search=v; refresh() end,'Search by spell name or rank; Enter to apply.')
+  y=y+32
+  if q.view=='multi' then
+    text(p,0,y,144,25,'Targets',C.muted)
+    for i=0,5 do W.Button(p,148+i*58,y,52,25,i==0 and 'All' or tostring(i),function() opt('weightTargets',i) end,q.weightTargets==i) end
+    y=y+32
+  end
+  local all,ref,maxAbs=S.StatWeights(c,metric,duration,increment,q.view)
+  local filters={highest=q.highest,hideUnlearned=q.hideUnlearned,search=self.search}
+  local rows=S.Filter(all,filters)
+  if q.view=='multi' and q.weightTargets>0 then
+    local selected={}; for _,r in ipairs(rows) do if r.targets==q.weightTargets then selected[#selected+1]=r end end; rows=selected
+  end
+  S.SortWeights(rows,q.weightSort,q.weightDescending)
+  text(p,0,y,w,20,T('Impact Score (bp) | Common reference: %s %s',F(ref,metric=='hpm' and 3 or 1),L(metric=='total' and 'Total healing' or metric=='amount' and 'Average heal' or metric=='endurance' and 'Seconds' or metric:upper())),C.accent,11)
+  y=y+23
+  text(p,0,y,w,18,'Green = gain | Red = loss | Gray = no gain | - = not applicable',C.muted,11)
+  y=y+22
+  local first=math.max(220,math.floor(w*.32)); local cell=(w-first)/6
+  local function header(x,width,name,key)
+    local btn=W.Button(p,x,y,width-1,26,name,function()
+      if q.weightSort==key then q.weightDescending=not q.weightDescending else q.weightSort=key; q.weightDescending=key~='name' end
+      refresh()
+    end,q.weightSort==key)
+    if q.weightSort==key then W.SortIndicator(btn,q.weightDescending) end
+  end
+  header(0,first,'Spell','name')
+  local shortGerman={intellect='Weight Int',spirit='Weight Spirit',crit='Weight Crit',haste='Weight Haste'}
+  for i,def in ipairs(S.weightStats) do header(first+(i-1)*cell,cell,(S.Language()=='deDE' and shortGerman[def[1]]) or def[3],def[1]) end
+  y=y+28
+  for i,r in ipairs(rows) do
+    local name=label(r)..(r.condition and ' *' or '')
+    local line=W.Take(p,'panel'); W.Place(line,p.parent,0,y,first-1,25); line:SetBackdropColor(unpack(i%2==0 and C.alt or C.panel))
+    text(p,5,y,first-10,25,name,r.eligible and C.text or C.muted,11)
+    for j,def in ipairs(S.weightStats) do
+      local a=r.weights[def[1]]
+      local info=name..' - '..L(def[2])..' +'..increment..'\n'..T('Impact Score: %s bp',impactText(a.score))..'\n'..
+        T('Baseline: %s',F(a.before,4))..'\n'..T('With additional stat: %s',F(a.after,4))..'\n'..
+        T('Absolute performance gain: %s',F(a.gain,8))..'\n'..T('Relative improvement: %s',a.relative and (F(a.relative,6)..'%') or '-')
+      if not a.score then info=info..'\n'..L('Not applicable or no finite comparison for this metric.') end
+      W.WeightCell(p,first+(j-1)*cell,y,cell-1,25,impactText(a.score),impactColor(a.score,maxAbs),info,function() U:Details(r,c) end,not r.eligible or a.score==nil)
+    end
+    y=y+27
+  end
+  if #rows==0 then text(p,0,y,w,44,'No matching spells. Disable filters or clear search.',C.warn,13,'CENTER'); y=y+48 end
+  y=y+5
+  y=note(p,y,w,'Impact Score = absolute performance gain / common reference x 10000. The reference is the best baseline of learned spells across both target views (modeled ranks if none apply). Hover for exact gains; click for spell details.')
+  if metric=='total' or metric=='endurance' then
+    y=note(p,y,w,'Time model: full starting mana, repeated use of one spell, five-second-rule regeneration, full utilization and supported refunds. Cooldowns and delivery times are respected; frequent casts use fractional expected values. HoTs may be spread across targets. No potions or mixed rotations.')
+    y=note(p,y,w,'Dependent, triggered and temporary-condition spells have no sustained estimate. Endurance is not applicable when casting is sustainable. Remove temporary cast buffs for time-based comparisons.')
+  end
+  return y
 end
 function U:Character(c,w)
   local p=self.pool; local live=S.live; local y=self:StatStrip(c,w)

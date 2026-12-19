@@ -2,7 +2,7 @@
 unpack=unpack or table.unpack
 local S={}; local n=0
 local function load(p) assert(loadfile(p))('SaritusHealCraft',S) end
-for _,p in ipairs({'Core/Init.lua','Core/Locale.lua','Core/Locale_deDE.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Classes/Druid/Data.lua','Classes/Druid/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua'}) do load(p) end
+for _,p in ipairs({'Core/Init.lua','Core/Locale.lua','Core/Locale_deDE.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Classes/Druid/Data.lua','Classes/Druid/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua','Engine/StatWeights.lua'}) do load(p) end
 local function ok(v,msg) n=n+1; assert(v,msg or 'assertion failed') end
 local function near(a,b,msg) ok(math.abs(a-b)<.00001,(msg or 'value')..': '..tostring(a)..' ~= '..tostring(b)) end
 local function spell(key,r) for _,s in ipairs(S.Priest.spells) do if s.key==key and s.rank==r then return s end end error('missing spell') end
@@ -549,4 +549,118 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
 end
 GetLocale,C_Spell.GetSpellName,UnitClass,C_SpellBook.IsSpellKnown=savedLocale,savedName,savedClass,savedKnown
 S.db.language='auto'; S.Scan()
+;(function()
+-- Stat-weight engine: actual item ratings, derived attributes and common
+-- baseline across all learned ranks in both views; no mutation of the snapshot.
+local wx={class='PRIEST',classData=S.Priest,level=60,race='Scourge',power=400,crit=10,haste=15,intellect=300,spirit=200,mana=6000,regen=176.25,castingRegen=98.125,talents={meditation=3,guidance=5,mentalStrength=5},setEffects={},known={},api={[g.id]={cost=604,cast=2.174}},useAPITiming=true,useAPICost=true,settings=S.Copy(S.defaults),conditions={}}
+wx=S.WeightContext(wx)
+local dx=S.WeightDelta(wx,'crit',1); near(dx.crit,10+1/14)
+dx=S.WeightDelta(wx,'haste',1); near(dx.haste,15.1); near(S.Calculate(g,dx).cast,2.174*1.15/1.151); near(S.Calculate(g,dx).cost,604)
+dx=S.WeightDelta(wx,'intellect',1); near(dx.intellect,301.1); near(dx.mana,6016.5); near(dx.crit,10+1.1/59.5)
+dx=S.WeightDelta(wx,'spirit',1); near(dx.power,400.25); near(dx.regen,176.875); near(dx.castingRegen,98.4375)
+dx=S.WeightDelta(wx,'mp5',10); near(dx.regen,186.25); near(dx.castingRegen,108.125)
+dx=S.WeightDelta(wx,'power',25); near(dx.power,425); near(wx.power,400); near(wx.api[g.id].cast,2.174)
+local low=S.Copy(wx); low.level=1; low.intellect=19.5; low.spirit=49.5; low.talents={}; low.regen=61.875; low.castingRegen=0
+low=S.WeightContext(low)
+dx=S.WeightDelta(low,'intellect',1); near(dx.mana,6008); near(dx.crit,10+1/5.2)
+dx=S.WeightDelta(low,'spirit',1); near(dx.regen,61.875+.9375); near(dx.castingRegen,0)
+local modifier=S.Copy(wx); modifier.race='Human'; modifier.auras={{id=20217}}
+dx=S.WeightDelta(modifier,'spirit',1); near(dx.spirit,201.21)
+modifier.race='Gnome'; dx=S.WeightDelta(modifier,'intellect',1); near(dx.mana,6000+1.21*15*1.05)
+modifier.weightHasteRatingBonus=10; dx=S.WeightDelta(modifier,'haste',1); near(dx.haste,15+.1*1.15/1.10)
+local shw=S.Copy(wx); shw.class='SHAMAN'; shw.classData=S.Shaman; shw.talents={mentalQuickness=2,ancestralKnowledge=5,mindfulness=3}
+dx=S.WeightDelta(shw,'intellect',1); near(dx.power,400+.33); near(dx.crit,10+1.1/59.2)
+local dw=S.Copy(wx); dw.class='DRUID'; dw.classData=S.Druid; dw.talents={heart=5,instinct=2,livingSpirit=3,reflection=3}; dw.relic={spiritMultiplier=.05}
+dx=S.WeightDelta(dw,'intellect',1); near(dx.power,400+.275); near(dx.crit,10+1.1/59.9)
+dx=S.WeightDelta(dw,'spirit',1); near(dx.spirit,201.2075)
+near(S.ImpactScore(400,400.32,1000),3.2); near(S.ImpactScore(1000,1000.48,1000),4.8)
+near(S.ImpactScore(50,49,100),-100); ok(S.ImpactScore(5,6,0)==nil and S.ImpactScore(nil,6,100)==nil)
+local matrix,ref=S.StatWeights(wx,'hps',300,1,'single')
+local byID={}; for _,row in ipairs(matrix) do byID[row.id]=row end
+local goal=S.Calculate(g,wx); local record=byID[goal.id]; ok(record and ref>goal.hps,'common maximum includes multi-target spells')
+near(record.weights.power.gain,S.Calculate(g,S.WeightDelta(wx,'power',1)).hps-goal.hps)
+near(record.weights.power.score,record.weights.power.gain/ref*10000)
+near(record.weights.mp5.score,0)
+local _,refMulti=S.StatWeights(wx,'hps',300,1,'multi'); near(ref,refMulti)
+local filtered=S.Filter(matrix,{search='Greater Heal',hideUnlearned=true,highest=true}); ok(#filtered==1 and filtered[1].weights.power.score==record.weights.power.score)
+local sorted=S.SortWeights(matrix,'power',true); for i=2,#sorted do
+  if sorted[i].weights.power.score then ok(sorted[i-1].weights.power.score>=sorted[i].weights.power.score,'stat sort descending') end
+end
+local _,refMore=S.StatWeights(wx,'hps',300,50,'single'); near(refMore,ref)
+for _,baseContext in ipairs({wx,shw,dw}) do
+  for _,metricDef in ipairs(S.weightMetrics) do
+    local rs,refA=S.StatWeights(baseContext,metricDef[1],1200,25,'single')
+    local ms,refB=S.StatWeights(baseContext,metricDef[1],1200,25,'multi')
+    near(refA,refB)
+    for _,list in ipairs({rs,ms}) do for _,row in ipairs(list) do
+      for _,stat in ipairs(S.weightStats) do
+        local v=row.weights[stat[1]]
+        ok(v.score==nil or (S.Number(v.score) and S.Number(v.gain)), 'finite stat comparison')
+        if v.score then near(v.score,S.ImpactScore(v.before,v.after,refA)) end
+      end
+    end end
+  end
+end
+
+local rr={spell={kind='direct'},amount=100,occupied=2,cast=2,cost=20,net=20,cooldown=0}
+local tc={mana=100,regen=0,castingRegen=0}
+near(S.WeightPerformance(rr,tc,'total',60),500)
+near(S.WeightPerformance(rr,tc,'endurance',60),10)
+tc.mana=1000; near(S.WeightPerformance(rr,tc,'total',60),3000)
+tc.mana=100; tc.regen=50; tc.castingRegen=50
+near(S.WeightPerformance(rr,tc,'total',60),3000); ok(S.WeightPerformance(rr,tc,'endurance',60)==nil)
+tc.regen=50; tc.castingRegen=0; tc.mana=100
+-- Sparse mana-limited cast cadence permits time outside the five-second rule.
+near(S.WeightPerformance(rr,tc,'total',60),1000)
+local cd=S.Copy(rr); cd.cooldown=30; tc.mana=1000; tc.regen=0; tc.castingRegen=0
+near(S.WeightPerformance(cd,tc,'total',60),200)
+near(S.WeightPerformance(cd,tc,'total',61),200); near(S.WeightPerformance(cd,tc,'total',62),300)
+local hot={spell={kind='totem'},amount=1500,occupied=1.5,cast=0,cost=20,net=20,cooldown=0,duration=300,ticks=150}
+near(S.WeightPerformance(hot,tc,'total',60),300); near(S.WeightPerformance(hot,tc,'total',302),1510)
+hot.condition=true; ok(S.WeightPerformance(hot,tc,'total',60)==nil)
+local hybrid={spell={kind='hybrid'},amount=160,occupied=2,cast=2,cost=20,net=20,duration=6,ticks=2,directHeal=100,periodicHeal=40,bloomHeal=20,cooldown=30}
+near(S.WeightPerformance(hybrid,tc,'total',5),120)
+near(S.WeightPerformance(hybrid,tc,'total',8),160)
+local wt=S.Copy(wx); wt.liveFreeCast=true; ok(S.WeightPerformance(goal,S.WeightContext(wt),'total',300)==nil)
+local snap=S.Copy(wx); snap.weightSnapshot={spirit=200,regen=176.25,castingRegen=98.125,talents={meditation=3},setEffects={}}; snap.spirit=240
+dx=S.WeightContext(snap); near(dx.regen,201.25); near(dx.castingRegen,110.625)
+-- UI renders the added view in both languages and classes, including controls,
+-- independent reference, scroll hover, details, and custom duration.
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+  UnitClass=function() return class,class end
+  C_SpellBook.IsSpellKnown=function() return true end
+  S.Scan(); if not S.UI.frame:IsShown() then S.UI:Toggle() end
+  S.db.language='enUS'; S.db.graph='weights'; S.db.weightMetric='total'; S.db.weightDuration=300
+  S.db.weightIncrement=1; S.db.weightSort='name'; S.db.weightDescending=false; S.db.weightTargets=0
+  S.db.view='single'; S.db.highest=true; S.db.hideUnlearned=false; S.db.conditional=false; S.UI.search=''; S.UI.tab='Analysis'
+  S.UI:Render(true)
+  local buttons=visibleText(S.UI.pool,'button')
+  ok(buttons['Stat Weights'] and buttons['Total healing'] and buttons['5m'] and buttons['+1'],'weight controls')
+  ok(not buttons['Reset zoom'],'heatmap has no chart zoom')
+  local cell
+  for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then cell=w; break end end
+  ok(cell and cell.hoverText:find('Absolute performance gain:',1,true),'stat cell hover')
+  cell.scripts.OnEnter(cell); local hover=S.UI.pool.dotHover; ok(hover:IsShown() and hover.label:GetText():find('Impact Score:',1,true))
+  cell.scripts.OnLeave(cell); ok(not hover:IsShown())
+  cell.mouseOver=true; S.UI.scroll.mouseOver=true; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05)
+  ok(hover:IsShown() and hover.owner==cell,'stationary stat cell hover')
+  S.UI.scroll.mouseOver=false; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05); ok(not hover:IsShown(),'cell outside scroll viewport')
+  cell.mouseOver=false
+
+  cell.scripts.OnClick(cell); ok(S.UI.details:IsShown()); S.UI.details:Hide()
+  buttons['3m'].scripts.OnClick(); ok(S.db.weightDuration==180)
+  local edit=S.UI.pool.items.edit[1]; edit:SetText('7.5'); edit.scripts.OnEnterPressed(edit); ok(S.db.weightDuration==450)
+  buttons=visibleText(S.UI.pool,'button'); buttons['+10'].scripts.OnClick(); ok(S.db.weightIncrement==10)
+  buttons=visibleText(S.UI.pool,'button'); buttons['HPS'].scripts.OnClick(); ok(S.db.weightMetric=='hps' and not visibleText(S.UI.pool,'button')['5m'])
+  buttons=visibleText(S.UI.pool,'button'); buttons['Heal power'].scripts.OnClick(); ok(S.db.weightSort=='power' and S.db.weightDescending)
+  buttons=visibleText(S.UI.pool,'button'); buttons['Multi-target'].scripts.OnClick(); ok(S.db.view=='multi')
+  buttons=visibleText(S.UI.pool,'button'); buttons['2'].scripts.OnClick(); ok(S.db.weightTargets==2)
+  S.db.language='deDE'; S.UI:Render(); buttons=visibleText(S.UI.pool,'button')
+  ok(buttons['Attributsgewichtung'] and buttons['Gesamtheilung'] and buttons['Willensk.'],'German heatmap controls')
+  for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then ok(w.hoverText:find('Einflusswert:',1,true)); break end end
+  S.UI.frame:Hide()
+end
+GetLocale,C_Spell.GetSpellName,UnitClass,C_SpellBook.IsSpellKnown=savedLocale,savedName,savedClass,savedKnown
+S.db.language='auto'; S.Scan()
+end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

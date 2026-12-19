@@ -81,7 +81,7 @@ Druidische Zauberdetails trennen direkte Heilung, periodische Heilung und Blüte
 
 ## Analyse
 
-Beide Diagramme lassen sich von 1x bis 16x vergrößern. Nutze **+** und **-**, um um die aktuelle Mitte zu zoomen, oder halte **Strg** gedrückt und scrolle mit dem Mausrad über das Diagramm, um den Bereich unter dem Mauszeiger zu vergrößern oder zu verkleinern. Die Richtungsschaltflächen verschieben den sichtbaren Ausschnitt bei einer Vergrößerung. **Zoom zurücksetzen** stellt das vollständige Diagramm wieder her. Jedes Diagramm und jede Kategorie bzw. Zauberfamilie behält ihren eigenen Zoom während der aktuellen Sitzung. Ohne Strg scrollt das Mausrad weiterhin das Fenster. Der Zoom verändert nur den sichtbaren Ausschnitt, nicht die Berechnung, Rangfolge oder Effizienzgrenzen.
+Die Diagramme HPS vs. HPM und Effizienzgrenzen lassen sich von 1x bis 16x vergrößern. Nutze **+** und **-**, um um die aktuelle Mitte zu zoomen, oder halte **Strg** gedrückt und scrolle mit dem Mausrad über das Diagramm, um den Bereich unter dem Mauszeiger zu vergrößern oder zu verkleinern. Die Richtungsschaltflächen verschieben den sichtbaren Ausschnitt bei einer Vergrößerung. **Zoom zurücksetzen** stellt das vollständige Diagramm wieder her. Jedes Diagramm und jede Kategorie bzw. Zauberfamilie behält ihren eigenen Zoom während der aktuellen Sitzung. Ohne Strg scrollt das Mausrad weiterhin das Fenster. Der Zoom verändert nur den sichtbaren Ausschnitt, nicht die Berechnung, Rangfolge oder Effizienzgrenzen.
 
 ### HPS vs. HPM
 
@@ -94,6 +94,20 @@ Die Zusammenfassung zeigt die höchsten HPS, höchsten HPM und eine ausgewogene 
 ### Effizienzgrenzen
 
 Wähle einen Zauber, um die HPM-Kurven seiner Ränge bei steigender Heilkraft anzuzeigen. Die aktuelle Heilkraft ist markiert. Unterhalb des Diagramms stehen die geschätzten Punkte, an denen ein anderer Rang am effizientesten wird. Andere Charakterwerte bleiben unverändert. Mehrzielzauber werden hier für ein Ziel verglichen.
+
+### Attributsgewichtung
+
+Die **Attributsgewichtung** vergleicht den Einfluss zusätzlicher Ausrüstungsattribute auf deinen aktuellen Charakter, getrennt nach Zauberrang und Zielzahl. Die Spalten zeigen Heilkraft, Intelligenz, Willenskraft, Kritwertung, Tempowertung und MP5. Klicke auf eine Spaltenüberschrift, um danach zu sortieren. Die Berechnung nutzt die ausgewählten Charakterwerte, unterstützte Talent- und Ausrüstungseffekte sowie temporäre Anpassungen. Nutze +1 für die Gewichtung eines einzelnen Attributspunkts oder +5, +10, +25 bzw. +50, um größere Änderungen neu zu berechnen. Die Filter für Einzel-/Mehrzielzauber, erlernte Ränge und Suchtext entsprechen der Zaubertabelle. Mehrzielzauber lassen sich zusätzlich nach Zielzahl filtern.
+
+Die einheitliche Anzeige ist der **Einflusswert (bp)**: absoluter Gewinn der gewählten Kennzahl / gemeinsame Referenz x 10.000. Referenz ist der beste Ausgangswert erlernter Zauber aus beiden Zielansichten; falls kein positiver erlernter Referenzwert vorhanden ist, werden modellierte Ränge herangezogen. Sortierung, Suche sowie Rang- und Zielfilter verändern die Referenz nicht. Ein Basispunkt entspricht 0,01 % dieser gemeinsamen Referenz, **nicht** des einzelnen Zaubers. Der doppelte Einflusswert bedeutet bei gleichem Attributszuwachs und gleicher Kennzahl einen doppelt so hohen absoluten Gewinn. Heilkraft erhält keinen fest vorgegebenen Wert. Grün bedeutet Gewinn, Rot Verlust, Grau null; ein Strich bedeutet nicht anwendbar. Fahre mit der Maus über eine Zelle, um Ausgangswert, geänderten Wert sowie genauen absoluten und relativen Gewinn zu sehen. Ein Klick öffnet die Zauberdetails.
+
+- **Gesamtheilung (Standard):** erwartete Heilung und unterstützte Absorption innerhalb der gewählten Kampfdauer bei vollem anfänglichem Manavorrat. Voreinstellungen sind 1, 3, 5, 8 und 10 Minuten; eine eigene Dauer zwischen 0,5 und 20 Minuten kann im danebenliegenden Feld eingegeben und mit der Eingabetaste bestätigt werden. Standard sind 5 Minuten.
+- **HPS:** Heilung pro belegter Wirksekunde wie in der Zaubertabelle.
+- **HPM:** Heilung pro erwartetem Nettomanaverbrauch.
+- **Ø Heilung:** erwartete Gesamtwirkung pro Zauber.
+- **Zauberausdauer:** geschätzte Sekunden wiederholten Wirkens, bis der Nettoverbrauch den anfänglichen Manavorrat erschöpft. Dauerhaft finanzierbare Zauber oder nicht endliche Vergleiche zeigen einen Strich.
+
+Das Zeitmodell setzt die wiederholte Verwendung eines einzelnen Zaubers, volle Nutzung, keine externen Mana-Abklingzeiten oder Verbrauchsgegenstände und erwartete unterstützte Rückerstattungen voraus. Es berücksichtigt die Regenerationsunterschiede der Fünf-Sekunden-Regel einschließlich Talent- und Ausrüstungsbeiträgen, anteilige Erwartungswerte für häufige Zauber sowie tatsächliche Abklingzeit-Gelegenheiten für seltene Zauber. Es zählt nur Wirkungen innerhalb der Kampfdauer und nimmt an, dass HoTs ohne Überschreiben verteilt werden können. Schilde gelten als vollständig aufgebraucht. Zauber, die einen anderen Zauber oder unvorhersehbare Auslöser benötigen, bedingte Zeilen und kurzzeitige Wirkungsbuffs werden nicht über einen ganzen Kampf hochgerechnet. Reine Ressourcenfähigkeiten werden nicht gewertet. Das ist eine Planungsschätzung, keine Simulation gemischter Rotationen oder tatsächlicher Kämpfe. Attributsgewichte gelten für den aktuellen Charakter und die gewählte Kennzahl; neue Setboni oder besondere Gegenstandseffekte lassen sich daraus nicht ableiten.
 
 ## Charakter
 

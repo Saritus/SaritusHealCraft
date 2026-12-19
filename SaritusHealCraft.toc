@@ -21,6 +21,7 @@ Classes\Druid\Mechanics.lua
 Engine\Calculator.lua
 Engine\Analysis.lua
 Core\Character.lua
+Engine\StatWeights.lua
 UI\Widgets.lua
 UI\Main.lua
 Core\Events.lua

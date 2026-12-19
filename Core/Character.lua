@@ -138,6 +138,7 @@ function S.Scan()
   c.power=num(GetSpellBonusHealing); c.crit=num(GetSpellCritChance,data.critSchool or 2); c.critSchools={}
   for school=2,7 do c.critSchools[school]=num(GetSpellCritChance,school) end
   c.haste=num(UnitSpellHaste,'player') or num(GetHaste)
+  c.weightHasteRatingBonus=num(GetCombatRatingBonus,CR_HASTE_SPELL or 20)
   c.spirit=stat(5); c.intellect=stat(4); c.mana=num(UnitPowerMax,'player',0)
   c.baseMana=num(UnitBaseMana,'player')
   local regen,casting=safe(GetManaRegen); c.regen=S.Number(regen) and regen*5 or nil; c.castingRegen=S.Number(casting) and casting*5 or nil
@@ -207,6 +208,7 @@ function S.Context()
   end
   for k,v in pairs(o.talents) do c.talents[k]=v end
   local old=setEffects(c.classData,b.sets); local new=setEffects(c.classData,b.sets,o.sets)
+  c.weightSnapshot={spirit=b.spirit,regen=b.regen,castingRegen=b.castingRegen,talents=b.talents,setEffects=old}
   c.spirit=b.spirit+new.spirit-old.spirit
   for k,v in pairs(o.stats) do if k~='power' and k~='crit' and k~='mana' then c[k]=v end end
   -- Work from reported effective stats. Only apply the CHANGE in derived bonuses.

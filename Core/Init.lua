@@ -1,7 +1,7 @@
 local addonName, S = ...
 S.interface = 16001
 S.dataBuild = '1.60.1.71427'
-S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false }
+S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false, weightMetric = 'total', weightDuration = 300, weightIncrement = 1, weightSort = 'name', weightDescending = false, weightTargets = 0 }
 function S.Copy(t)
   if type(t) ~= 'table' then return t end
   local r = {}; for k,v in pairs(t) do r[k] = S.Copy(v) end; return r
@@ -38,6 +38,13 @@ function S.LoadSettings()
   for k,v in pairs(S.defaults) do if type(S.db[k])~=type(v) then S.db[k]=v end end
   if S.db.language~="auto" and S.db.language~="enUS" and S.db.language~="deDE" then S.db.language="auto" end
   S.db.scale=S.Clamp(S.db.scale,.7,1.3); S.db.width=S.Clamp(S.db.width,780,1500); S.db.height=S.Clamp(S.db.height,510,1000)
+  if not ({total=true,hps=true,hpm=true,amount=true,endurance=true})[S.db.weightMetric] then S.db.weightMetric='total' end
+  if not ({[1]=true,[5]=true,[10]=true,[25]=true,[50]=true})[S.db.weightIncrement] then S.db.weightIncrement=1 end
+  if not S.Number(S.db.weightDuration) then S.db.weightDuration=300 end
+  S.db.weightDuration=S.Clamp(S.Round(S.db.weightDuration),30,1200)
+  if not S.Number(S.db.weightTargets) then S.db.weightTargets=0 end
+  S.db.weightTargets=S.Clamp(S.Round(S.db.weightTargets),0,5)
+  if not ({name=true,power=true,intellect=true,spirit=true,crit=true,haste=true,mp5=true})[S.db.weightSort] then S.db.weightSort='name' end
   -- Discard obsolete calculation-repair preferences from earlier releases.
   for _,k in ipairs({"grouped","rankGrace","rankFloor","rankDecay","rankPenalty","lowPenalty","holyCritMode","expectedProcs","rankOverrides"}) do S.db[k]=nil end
   S.overrides={stats={},talents={},sets={}}

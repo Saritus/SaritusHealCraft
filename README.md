@@ -82,7 +82,7 @@ Druid spell details separate direct healing, periodic healing and Bloom on natur
 
 ## Analysis
 
-Both charts support zooming from 1x to 16x. Use the **+** and **-** buttons to zoom around the current center, or hold **Ctrl** and scroll the mouse wheel over the plot to zoom around the pointer. The directional buttons move the visible area when zoomed in; **Reset zoom** restores the full graph. Each graph and selected category or spell family remembers its own zoom during the current session. Ordinary mouse-wheel scrolling still scrolls the window. Zoom changes the displayed region only, not the underlying calculation, rankings or efficiency transitions.
+The HPS vs HPM and Efficiency breakpoints charts support zooming from 1x to 16x. Use the **+** and **-** buttons to zoom around the current center, or hold **Ctrl** and scroll the mouse wheel over the plot to zoom around the pointer. The directional buttons move the visible area when zoomed in; **Reset zoom** restores the full graph. Each graph and selected category or spell family remembers its own zoom during the current session. Ordinary mouse-wheel scrolling still scrolls the window. Zoom changes the displayed region only, not the underlying calculation, rankings or efficiency transitions.
 
 ### HPS vs HPM
 
@@ -95,6 +95,20 @@ The summary identifies the highest HPS, highest HPM and a balanced option. The b
 ### Efficiency breakpoints
 
 Select a spell family to see its ranks' HPM curves as healing power increases. Your current healing power is marked, and the estimated points where a different rank becomes most efficient are listed below the graph. Other character stats remain fixed. Multi-target spell families are compared using one target.
+
+### Stat Weights
+
+The **Stat Weights** heatmap compares the effect of adding equipment stats to your current character, individually for every spell rank and target count. Columns represent Healing Power, Intellect, Spirit, Crit Rating, Haste Rating and MP5; click a column header to sort. The values account for the selected character snapshot, supported talent and equipment effects, and temporary overrides. Use +1 for marginal weights or +5, +10, +25 or +50 to recalculate larger changes directly. Use the same single-/multi-target, learned-rank and search filters as in the spell table. Multi-target rows can also be filtered by number of targets.
+
+The single display unit is **Impact Score (bp)**: the absolute gain in the selected metric divided by a common reference performance, multiplied by 10,000. The reference is the best baseline value among learned spells in both target views; if there is no positive learned reference, modeled ranks are used. Sorting, search and rank/target filters do not change it. One bp is 0.01% of that shared reference, **not** of the individual spell. Twice the score means twice the absolute gain for the same stat increase and metric. Healing Power is not forced to any fixed weight. Green signifies gain, red loss, gray zero; a dash means not applicable. Hover over a cell for the baseline, changed value, exact absolute and relative gain; click to open spell details.
+
+- **Total healing (default):** expected healing and supported absorbs within the selected fight duration, starting with full mana. Presets are 1, 3, 5, 8 and 10 minutes; enter a custom duration between 0.5 and 20 minutes in the adjoining field and press Enter. The default is 5 minutes.
+- **HPS:** healing per occupied cast second, as in Spells.
+- **HPM:** healing per expected net mana cost.
+- **Average heal:** expected total per cast.
+- **Casting endurance:** approximate seconds of repeated use before net mana expenditure exhausts the starting pool. Sustainable casts or casts without a finite comparison show a dash.
+
+The time model assumes repeated use of a single spell, full utilization, no external mana cooldowns or consumables, and expected supported refunds. It maintains the five-second-rule regeneration difference (including talent and gear contributions), uses fractional expected casts for frequent spells and actual cooldown opportunities for sparse spells, counts only effects delivered within the fight, and assumes HoTs can be distributed without overwriting them. Shields assume full consumption. Spells that require another spell or an unpredictable trigger, conditional rows and short-lived casting buffs are not extrapolated across an entire fight. Resource-only abilities are not ranked. This is a planning estimate, not a mixed-rotation or combat simulator. Stat weights are local to the current character and chosen metric; a new set bonus or unique item proc cannot be inferred from raw stat differences.
 
 ## Character
 

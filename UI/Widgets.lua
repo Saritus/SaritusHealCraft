@@ -61,6 +61,7 @@ function W.Take(pool,kind)
   elseif kind=='button' then f=W.NewButton(p)
   elseif kind=='edit' then f=W.NewEdit(p)
   elseif kind=='line' then f=W.Frame(p); f.tex=f:CreateTexture(nil,'ARTWORK'); f.tex:SetAllPoints(f)
+  elseif kind=='chartarea' then f=W.Frame(p); f:EnableMouse(true)
   elseif kind=='dot' then f=W.Frame(p,'Button'); f.tex=f:CreateTexture(nil,'ARTWORK'); f.tex:SetAllPoints(f)
   elseif kind=='weightcell' then f=W.Frame(p,'Button'); W.Paint(f); f.label=W.Font(f,12,W.color.text,'CENTER'); f.label:SetAllPoints(f)
   elseif kind=='row' then f=W.Frame(p,'Button'); W.Paint(f,W.color.panel,{0,0,0,0}); f.icon=f:CreateTexture(nil,'ARTWORK'); f.icon:SetSize(18,18); f.icon:SetPoint('LEFT',6,0); f.cells={}; for j=1,7 do f.cells[j]=W.Font(f,12,nil,j==1 and 'LEFT' or 'RIGHT') end; f:SetScript('OnEnter',function(self) self:SetBackdropColor(.16,.21,.22,1) end); f:SetScript('OnLeave',function(self) self:SetBackdropColor(unpack(self.baseColor or W.color.panel)) end)
@@ -107,7 +108,7 @@ end
 local function hoverBlocked(pool)
   local ui=S.UI
   return S.Combat() or not pool.parent:IsVisible() or
-    (ui and ((ui.details and ui.details:IsShown()) or (ui.copyFrame and ui.copyFrame:IsShown())))
+    (ui and (ui.chartDrag or (ui.details and ui.details:IsShown()) or (ui.copyFrame and ui.copyFrame:IsShown())))
 end
 function W.ShowDotHover(pool,dot)
   if hoverBlocked(pool) or not dot:IsVisible() or not dot.hoverText or dot.hoverText=='' then return end
@@ -158,6 +159,14 @@ function W.UpdateDotHover(pool,elapsed)
   end
   if best then W.ShowDotHover(pool,best) else W.HideDotHover(pool) end
 end
+function W.ChartArea(pool,x,y,w,h)
+  local f=W.Take(pool,'chartarea')
+  f:SetFrameLevel(pool.parent:GetFrameLevel()+3)
+  f:EnableMouseWheel(true); f:SetScript('OnMouseWheel',function(_,delta) if pool.wheel then pool.wheel(delta) end end)
+  f:SetScript('OnMouseDown',function(_,button) if pool.chartMouseDown then pool.chartMouseDown(button) end end)
+  W.Place(f,pool.parent,x,y,w,h)
+  return f
+end
 function W.Dot(pool,x,y,size,color,tooltip,click)
   local f=W.Take(pool,'dot'); f.hoverText=tooltip
   -- A slightly larger transparent hit area makes the small chart points easier to hover.
@@ -170,13 +179,24 @@ function W.Dot(pool,x,y,size,color,tooltip,click)
   f:SetScript('OnHide',function(self) W.HideDotHover(pool,self) end)
   -- Forward wheel events over a chart point to the same handler as its scroll viewport.
   f:EnableMouseWheel(true); f:SetScript('OnMouseWheel',function(_,delta) if pool.wheel then pool.wheel(delta) end end)
-  f:SetScript('OnClick',click and function(...) W.HideDotHover(pool); click(...) end or nil)
+  f:SetScript('OnMouseDown',function(_,button) if pool.chartMouseDown then pool.chartMouseDown(button) end end)
+  f:SetScript('OnClick',click and function(self,button)
+    if pool.dotClickAllowed and not pool.dotClickAllowed(button) then return end
+    W.HideDotHover(pool); click(self,button)
+  end or nil)
   W.Place(f,pool.parent,x-hit/2,y-hit/2,hit,hit)
   return f
 end
-function W.WeightCell(pool,x,y,w,h,value,color,click,muted)
+function W.WeightCell(pool,x,y,w,h,value,color,click,muted,nameCell)
   local f=W.Take(pool,'weightcell')
   f:SetBackdropColor(unpack(color)); f:SetBackdropBorderColor(unpack(W.color.edge)); f.label:SetText(value)
+  -- A pooled cell can be a spell name on one redraw and a number on the next.
+  f.label:ClearAllPoints()
+  if nameCell then
+    f.label:SetPoint('TOPLEFT',f,'TOPLEFT',5,0); f.label:SetPoint('BOTTOMRIGHT',f,'BOTTOMRIGHT',-5,0)
+  else f.label:SetAllPoints(f) end
+  f.label:SetJustifyH(nameCell and 'LEFT' or 'CENTER'); f.label:SetWordWrap(false)
+  f.label:SetFont(f.label:GetFont(),nameCell and 11 or 12,'')
   f.label:SetTextColor(unpack(muted and W.color.muted or W.color.text))
   f:EnableMouse(true)
   f:EnableMouseWheel(true); f:SetScript('OnMouseWheel',function(_,delta) if pool.wheel then pool.wheel(delta) end end)

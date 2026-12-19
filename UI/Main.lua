@@ -35,12 +35,14 @@ function U:Create()
   self.scroll,self.content,self.pool=W.Scroll(f,88,37,12,30)
   local normalWheel=self.pool.wheel
   self.pool.wheel=function(delta) if not U:WheelZoom(delta) then normalWheel(delta) end end
+  self.pool.chartMouseDown=function(button) U:BeginChartDrag(button) end
+  self.pool.dotClickAllowed=function(button) return U:ChartClickAllowed(button) end
   self.footer=W.Font(f,11,C.muted); self.footer:SetPoint('BOTTOMLEFT',12,12); self.footer:SetPoint('BOTTOMRIGHT',-30,12); self.footer:SetHeight(18); self.footer:SetWordWrap(false)
   local grip=W.NewButton(f); grip:SetPoint('BOTTOMRIGHT',-3,3); grip:SetSize(19,19); W.ButtonState(grip,'//',nil); grip:SetScript('OnMouseDown',function() f:StartSizing('BOTTOMRIGHT') end); grip:SetScript('OnMouseUp',function() f:StopMovingOrSizing(); S.db.width=f:GetWidth(); S.db.height=f:GetHeight(); U:Render() end)
   f:SetScript('OnShow',function() if S.Combat() then f:Hide(); return end; S.Scan(); U:Render(true) end)
-  f:SetScript('OnHide',function() W.HideDotHover(U.pool); if U.details then U.details:Hide() end; if U.copyFrame then U.copyFrame:Hide() end end)
+  f:SetScript('OnHide',function() U.chartDrag=nil; W.HideDotHover(U.pool); if U.details then U.details:Hide() end; if U.copyFrame then U.copyFrame:Hide() end end)
   f:SetScript('OnSizeChanged',function() if f:IsShown() and not U.rendering then U.pendingSize=true end end)
-  f:SetScript('OnUpdate',function(_,dt) if U.tab=='Analysis' then W.UpdateDotHover(U.pool,dt) end; if U.pendingSize then U.resizeElapsed=(U.resizeElapsed or 0)+dt; if U.resizeElapsed>.15 then U.pendingSize=false; U.resizeElapsed=0; U:Render() end end end)
+  f:SetScript('OnUpdate',function(_,dt) U:UpdateChartDrag(dt); if U.tab=='Analysis' then W.UpdateDotHover(U.pool,dt) end; if U.pendingSize then U.resizeElapsed=(U.resizeElapsed or 0)+dt; if U.resizeElapsed>.15 then U.pendingSize=false; U.resizeElapsed=0; U:Render() end end end)
   if UISpecialFrames then tinsert(UISpecialFrames,'SaritusHealCraftWindow') end
   f:Hide()
 end
@@ -49,10 +51,13 @@ function U:Toggle()
   local _,cl=UnitClass('player'); if not S.classes[cl] then S.Msg('No healing data available for this class.'); return end
   self:Create(); self.frame:SetShown(not self.frame:IsShown())
 end
-function U:Render(resetScroll)
+function U:Render(resetScroll,viewportOnly)
   if S.Combat() or not self.frame or not self.frame:IsShown() then return end
   if self.rendering then return end; self.rendering=true
   local c=S.Context(); if not c then self.rendering=false; return end
+  -- Ordinary redraws invalidate the breakpoint sweep (stats, talents and
+  -- selected family may have changed). A viewport-only redraw reuses it.
+  if not viewportOnly then self.breakpointCache=nil end
   local scroll=self.scroll; local old=scroll:GetVerticalScroll(); self.activeChart=nil; W.Reset(self.pool)
   local w=math.max(720,self.frame:GetWidth()-44); self.content:SetWidth(w)
   for t,b in pairs(self.tabs) do local name=t; W.ButtonState(b,t,function() U.tab=name; U:Render(true) end,self.tab==t) end
@@ -107,43 +112,72 @@ end
 function U:ChangeChartView(key,view)
   local old=self:ChartView(key)
   if old.zoom==view.zoom and old.x==view.x and old.y==view.y then return end
-  self.chartViews[key]=view; refresh()
+  self.chartViews[key]=view; self:Render(false,true)
 end
-function U:WheelZoom(delta)
+function U:ChartInputAvailable()
+  return self.tab=='Analysis' and self.activeChart and not S.Combat() and self.frame:IsShown() and
+    not ((self.details and self.details:IsShown()) or (self.copyFrame and self.copyFrame:IsShown()))
+end
+function U:ChartCursor()
   local plot=self.activeChart
-  if self.tab~='Analysis' or not plot or S.Combat() or not self.frame:IsShown() or not IsControlKeyDown or not IsControlKeyDown() then return false end
-  if (self.details and self.details:IsShown()) or (self.copyFrame and self.copyFrame:IsShown()) then return false end
   local sx,sy=S.Safe(GetCursorPosition)
   local scroll=self.scroll
   local left=S.Safe(scroll.GetLeft,scroll); local top=S.Safe(scroll.GetTop,scroll)
   local scale=S.Safe(scroll.GetEffectiveScale,scroll); local offset=scroll:GetVerticalScroll()
-  if not (S.Number(sx) and S.Number(sy) and S.Number(left) and S.Number(top) and S.Number(scale) and S.Number(offset)) or scale<=0 then return false end
-  -- Convert screen coordinates to content coordinates, including the scroll offset.
-  -- Do not rely on how ScrollFrame reports the render position of its child.
+  if not (plot and S.Number(sx) and S.Number(sy) and S.Number(left) and S.Number(top) and S.Number(scale) and S.Number(offset)) or scale<=0 then return end
+  -- Screen coordinates corrected for frame scale and scroll offset.
   local screenX,screenY=sx/scale-left,top-sy/scale
-  if screenX<0 or screenX>scroll:GetWidth() or screenY<0 or screenY>scroll:GetHeight() then return false end
+  if screenX<0 or screenX>scroll:GetWidth() or screenY<0 or screenY>scroll:GetHeight() then return end
   local ax=(screenX-plot.gx)/plot.gw
   local ay=1-(screenY+offset-plot.gy)/plot.gh
-  if ax<0 or ax>1 or ay<0 or ay>1 then return false end
+  if ax<0 or ax>1 or ay<0 or ay>1 then return end
+  return ax,ay,sx,sy,scale
+end
+function U:WheelZoom(delta)
+  if self.chartDrag then return true end
+  if not self:ChartInputAvailable() or not S.Safe(IsControlKeyDown) then return false end
+  local ax,ay=self:ChartCursor()
+  if not ax then return false end
+  local plot=self.activeChart
   if delta~=0 then self:ChangeChartView(plot.key,S.ChartZoom(self:ChartView(plot.key),delta>0 and 2 or .5,ax,ay)) end
   return true
 end
-function U:ChartControls(p,y,key)
-  local view=self:ChartView(key); local span=1/view.zoom
-  text(p,0,y,82,25,T('Zoom: %sx',F(view.zoom)),C.muted,11)
-  local function button(x,width,title,enabled,fn)
-    local b=W.Button(p,x,y,width,25,title,enabled and fn or nil)
-    if not enabled then b.label:SetTextColor(unpack(C.muted)) end
+-- Track the gesture from its initial mouse-down, independently of pooled plot
+-- widgets. Redrawing or crossing a point must not interrupt a drag.
+function U:BeginChartDrag(button)
+  local altLeft=button=='LeftButton' and S.Safe(IsAltKeyDown)
+  if button=='LeftButton' then self.suppressChartClick=altLeft and true or false end
+  if button~='MiddleButton' and not altLeft then return end
+  if not self:ChartInputAvailable() or self.chartDrag then return end
+  local plot=self.activeChart
+  if self:ChartView(plot.key).zoom<=1 then return end
+  local ax,_,sx,sy,scale=self:ChartCursor()
+  if not ax then return end
+  self.chartDrag={key=plot.key,button=button,x=sx/scale,y=sy/scale,elapsed=0}
+  W.HideDotHover(self.pool)
+end
+function U:ChartClickAllowed(button)
+  return not self.chartDrag and not self.suppressChartClick and not S.Safe(IsAltKeyDown)
+    and (not button or button=='LeftButton')
+end
+function U:UpdateChartDrag(dt)
+  local drag=self.chartDrag
+  if not drag then return end
+  local plot=self.activeChart
+  if not self:ChartInputAvailable() or plot.key~=drag.key or not S.Safe(IsMouseButtonDown,drag.button) then
+    self.chartDrag=nil; return
   end
-  button(86,32,'-',view.zoom>1,function() U:ChangeChartView(key,S.ChartZoom(view,.5)) end)
-  button(124,32,'+',view.zoom<16,function() U:ChangeChartView(key,S.ChartZoom(view,2)) end)
-  button(162,140,'Reset zoom',view.zoom>1,function() U:ChangeChartView(key,{zoom=1,x=0,y=0}) end)
-  text(p,314,y,80,25,'Pan',C.muted,11)
-  button(398,70,'Left',view.x>1e-8,function() U:ChangeChartView(key,S.ChartPan(view,-.4,0)) end)
-  button(474,70,'Right',view.x<1-span-1e-8,function() U:ChangeChartView(key,S.ChartPan(view,.4,0)) end)
-  button(550,70,'Up',view.y<1-span-1e-8,function() U:ChangeChartView(key,S.ChartPan(view,0,.4)) end)
-  button(626,70,'Down',view.y>1e-8,function() U:ChangeChartView(key,S.ChartPan(view,0,-.4)) end)
-  return y+34
+  drag.elapsed=drag.elapsed+dt
+  if drag.elapsed<1/30 then return end
+  drag.elapsed=0
+  local sx,sy=S.Safe(GetCursorPosition)
+  local scale=S.Safe(self.scroll.GetEffectiveScale,self.scroll)
+  if not (S.Number(sx) and S.Number(sy) and S.Number(scale)) or scale<=0 then self.chartDrag=nil; return end
+  local x,y=sx/scale,sy/scale
+  -- Grab the plot and move its contents with the pointer on both axes.
+  local dx,dy=(drag.x-x)/plot.gw,(drag.y-y)/plot.gh
+  drag.x,drag.y=x,y
+  self:ChangeChartView(drag.key,S.ChartPan(self:ChartView(drag.key),dx,dy))
 end
 local function axisFormat(value,step,minimum)
   local d=minimum
@@ -155,6 +189,7 @@ function U:Plot(p,key,gx,gy,gw,gh,maxX,maxY,xDecimals,yDecimals)
   local plot={key=key,gx=gx,gy=gy,gw=gw,gh=gh,
     xmin=maxX*view.x,xmax=maxX*(view.x+span),ymin=maxY*view.y,ymax=maxY*(view.y+span)}
   self.activeChart=plot
+  W.ChartArea(p,gx,gy,gw,gh)
   function plot:Contains(x,y)
     return x>=self.xmin and x<=self.xmax and y>=self.ymin and y<=self.ymax
   end
@@ -180,6 +215,42 @@ function U:Plot(p,key,gx,gy,gw,gh,maxX,maxY,xDecimals,yDecimals)
   end
   return plot
 end
+-- Colors are presentation only: a spell family retains its color across ranks,
+-- target counts, filters, zoom, and localization. Bright colors suit the dark UI.
+local spellPalette={
+  PRIEST={
+    lesser={.73,.80,.92,1}, heal={.96,.83,.50,1}, greater={1,.61,.20,1},
+    flash={1,.96,.42,1}, renew={.43,.88,.40,1}, prayer={.61,.71,1,1},
+    nova={1,.43,.65,1}, penance={.68,.46,.96,1}, mending={.38,.85,.85,1},
+    shield={.43,.65,.98,1}, binding={.92,.54,.87,1},
+    desperate={.96,.37,.31,1}, grace={.96,.89,.73,1}, contingency={.56,.75,.49,1}, sacrifice={.65,.43,.68,1},
+  },
+  SHAMAN={
+    hw={.29,.70,1,1}, lhw={.72,.91,1,1}, chain={.39,.89,.42,1},
+    riptide={.24,.88,.79,1}, stream={1,.70,.34,1}, spring={.43,.67,.95,1},
+    tide={.58,.81,1,1}, water={.80,.90,.98,1},
+  },
+  DRUID={
+    ht={1,.78,.39,1}, rejuv={.85,.49,.95,1}, regrowth={.39,.87,.40,1},
+    tranq={.40,.75,1,1}, wildgrowth={.44,.88,.78,1}, swiftmend={1,.51,.37,1},
+    innervate={.60,.70,.98,1},
+  },
+}
+function U:SpellColor(class,spell) return (spellPalette[class] or {})[spell.key] or C.accent end
+function U:SpellLegend(p,w,y,c,rows)
+  local seen={}; for _,r in ipairs(rows) do seen[r.spell.key]=true end
+  local shown={}; local col=0; local width=w/3
+  for _,spell in ipairs(c.classData.spells) do
+    if seen[spell.key] and not shown[spell.key] then
+      shown[spell.key]=true
+      local x=col*width
+      W.Rect(p,x,y+7,10,10,self:SpellColor(c.class,spell))
+      text(p,x+16,y,width-22,24,S.DisplaySpellName(spell.id,spell.name),C.text,12)
+      col=col+1; if col==3 then col=0; y=y+24 end
+    end
+  end
+  return y+(col>0 and 24 or 0)+4
+end
 function U:Analysis(c,w)
   local p=self.pool; local y=self:StatStrip(c,w); y=self:ViewControls(w,y)
   W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); W.Button(p,344,y,166,26,'Stat Weights',function() opt('graph','weights') end,S.db.graph=='weights'); y=y+35
@@ -194,18 +265,24 @@ function U:Analysis(c,w)
     local f,dom=S.Frontier(good,self.category); local h,m,b=S.Leaders(good,self.category)
     if not h then return note(p,y,w,'No eligible paid spells in this category. Try another category.',C.warn) end
     local key=c.class..':'..S.db.view..':frontier:'..(self.category or 'all')
-    y=self:ChartControls(p,y,key)
     local top=y; local gx=52; local gy=y+18; local gw=w-80; local gh=250
     local mx=math.max(1,math.ceil(m.hpm*1.1)); local my=math.max(100,math.ceil(h.hps*1.1/100)*100)
     local plot=self:Plot(p,key,gx,gy,gw,gh,mx,my,1,0)
     for i=2,#f do plot:Segment(f[i-1].hpm,f[i-1].hps,f[i].hpm,f[i].hps,C.accent,2) end
     for _,r in ipairs(good) do
       if plot:Contains(r.hpm,r.hps) then
-        local a,b=plot:Point(r.hpm,r.hps); W.Dot(p,a,b,dom[r.id] and 6 or 9,dom[r.id] and C.muted or C.accent,label(r),function() U:Details(r,c) end)
+        local a,b=plot:Point(r.hpm,r.hps)
+        local color=S.db.spellColors and self:SpellColor(c.class,r.spell) or (dom[r.id] and C.muted or C.accent)
+        W.Dot(p,a,b,dom[r.id] and 6 or 9,color,label(r),function() U:Details(r,c) end)
       end
     end
     text(p,0,top,w,16,'HPS',C.muted,10); text(p,gx,gy+gh+20,gw,20,'Healing per mana (HPM)',C.muted,11,'CENTER'); y=gy+gh+47
-    y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Hover for spell name; click for details.')
+    if S.db.spellColors then
+      y=self:SpellLegend(p,w,y,c,good)
+      y=note(p,y,w,'Large points and teal line = efficiency frontier; small points = dominated. Hover for spell name; click for details.')
+    else
+      y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Hover for spell name; click for details.')
+    end
     y=section(p,y,w,'Performance leaders'); for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do if a[2] then text(p,0,y,160,24,a[1],C.muted); text(p,170,y,w-360,24,label(a[2]),C.accent,13); text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT'); y=y+26 end end
     for _,a in ipairs(cats) do local cat=a[2]; if cat then local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,L(a[1])..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end end
     return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
@@ -214,10 +291,14 @@ function U:Analysis(c,w)
   if #families==0 then return note(p,y,w,'No eligible paid spells for breakpoint analysis.',C.warn) end
   if not seen[self.breakFamily] then self.breakFamily=families[1][1] end
   local x=0; for _,a in ipairs(families) do local bw=math.min(w,math.max(122,#a[2]*7+16)); if x+bw>w then x=0; y=y+30 end; local key=a[1]; W.Button(p,x,y,bw,25,a[2],function() U.breakFamily=key; refresh() end,self.breakFamily==key); x=x+bw+6 end; y=y+34
-  local family,breaks,limit=S.Breakpoints(c,self.breakFamily)
-  if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
   local key=c.class..':'..S.db.view..':breakpoints:'..self.breakFamily
-  y=self:ChartControls(p,y,key)
+  local cached=self.breakpointCache
+  if not cached or cached.key~=key then
+    local family,breaks,limit=S.Breakpoints(c,self.breakFamily)
+    cached={key=key,family=family,breaks=breaks,limit=limit}; self.breakpointCache=cached
+  end
+  local family,breaks,limit=cached.family,cached.breaks,cached.limit
+  if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
   local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
   local cx=S.Copy(c)
   local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,1,false).hpm or 0 end
@@ -312,8 +393,7 @@ function U:Weights(c,w,y)
   y=y+28
   for i,r in ipairs(rows) do
     local name=label(r)..(r.condition and ' *' or '')
-    local line=W.Take(p,'panel'); W.Place(line,p.parent,0,y,first-1,25); line:SetBackdropColor(unpack(i%2==0 and C.alt or C.panel))
-    text(p,5,y,first-10,25,name,r.eligible and C.text or C.muted,11)
+    W.WeightCell(p,0,y,first-1,25,name,i%2==0 and C.alt or C.panel,function() U:Details(r,c) end,not r.eligible,true)
     for j,def in ipairs(S.weightStats) do
       local a=r.weights[def[1]]
       W.WeightCell(p,first+(j-1)*cell,y,cell-1,25,impactText(a.score),impactColor(a.score,maxAbs),function() U:Details(r,c) end,not r.eligible or a.score==nil)
@@ -380,7 +460,7 @@ function U:Settings(c,w)
     end,S.db.language==id)
   end
   y=y+34; y=note(p,y,w,'Automatic follows the game client. Choose a language to override it; changes apply immediately.')
-  local opts={{'minimap','Show minimap launcher'}}
+  local opts={{'minimap','Show minimap launcher'},{'spellColors','Color spells in HPS vs HPM'}}
   for _,a in ipairs(opts) do local k=a[1]; text(p,0,y,w-110,26,a[2]); W.Button(p,w-100,y,100,25,S.db[k] and 'On' or 'Off',function() S.db[k]=not S.db[k]; if k=='minimap' and S.minimap then S.minimap:SetShown(S.db.minimap) end; refresh() end,S.db[k]); y=y+30 end
   text(p,0,y,w-110,25,'Window scale (0.7–1.3)'); W.Edit(p,w-100,y,100,25,tostring(S.db.scale):gsub('%.',S.Language()=='deDE' and ',' or '.'),function(v) local n=S.ParseNumber(v); if S.Number(n) then S.db.scale=S.Clamp(n,.7,1.3); U.frame:SetScale(S.db.scale); refresh() end end); y=y+32
   W.Button(p,0,y,140,25,'Reset window',function() U.frame:ClearAllPoints(); U.frame:SetPoint('CENTER'); U.frame:SetSize(930,650); U.frame:SetScale(1); S.db.width=930;S.db.height=650;S.db.scale=1;S.db.point='CENTER';S.db.relativePoint='CENTER';S.db.x=0;S.db.y=0;refresh() end); y=y+38

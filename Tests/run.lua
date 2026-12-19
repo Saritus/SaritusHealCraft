@@ -137,6 +137,9 @@ combat=true; ok(S.Scan()==nil); combat=false
 local frames={}; local methods={}; local function noop() end
 local function frame(parent) local o={parent=parent,width=900,height=650,shown=true,scripts={},text='',scrollValue=0}; frames[#frames+1]=o; return setmetatable(o,{__index=function(_,k) return methods[k] or (k:match('^Set') or k:match('^Register') or k:match('^Enable') or k:match('^Clear') or k:match('^Update') or k:match('^Highlight') or k:match('^Start') or k:match('^Stop') or k:match('^Unregister')) and noop or nil end}) end
 function methods:SetScript(k,v) self.scripts[k]=v end
+function methods:SetColorTexture(...) self.color={...} end
+function methods:SetJustifyH(v) self.justifyH=v end
+function methods:SetPoint(...) self.point={...} end
 function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:SetWidth(w) self.width=w end; function methods:SetHeight(h) self.height=h end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
@@ -178,7 +181,19 @@ end
 S.UI.tab='Settings'; S.UI:Render(true)
 local texts=visibleText(S.UI.pool,'text'); local buttons=visibleText(S.UI.pool,'button')
 for _,name in ipairs({'Highest ranks only','Hide unlearned spells','Group spell families','Hide dominated ranks','Include live buffs','Show activated-condition rows'}) do ok(not texts[name],'no duplicate setting: '..name) end
-ok(texts['Show minimap launcher'] and texts['Window scale (0.7–1.3)'],'global display settings retained')
+ok(texts['Show minimap launcher'] and texts['Window scale (0.7–1.3)'] and texts['Color spells in HPS vs HPM'],'global display settings retained')
+ok(S.db.spellColors==false,'preserve original chart colors by default')
+do
+local colorSetting=texts['Color spells in HPS vs HPM']
+local function settingToggle(textWidget)
+  for _,widget in ipairs(S.UI.pool.items.button or {}) do
+    if widget:IsShown() and widget.point and widget.point[5]==textWidget.point[5] and (widget.label:GetText()=='Off' or widget.label:GetText()=='On') then return widget end
+  end
+end
+local colorToggle=settingToggle(colorSetting); ok(colorToggle and colorToggle.label:GetText()=='Off','setting toggle')
+colorToggle.scripts.OnClick(); ok(S.db.spellColors); S.LoadSettings(); ok(S.db.spellColors,'persisted color preference')
+settingToggle(visibleText(S.UI.pool,'text')['Color spells in HPS vs HPM']).scripts.OnClick(); ok(not S.db.spellColors)
+end
 ok(buttons['Copy diagnostics'] and buttons['Copy all spell data'] and not buttons['Copy visible spell data'],'consolidated exports')
 buttons['Copy all spell data'].scripts.OnClick(); ok(S.UI.copyFrame:IsShown()); local exported=S.UI.copyFrame.edit:GetText(); ok(exported:find('Greater Heal',1,true) and exported:find('Prayer of Healing',1,true),'all-view export retained'); S.UI.copyFrame:Hide()
 S.UI.tab='Spells'; S.UI:Render(true); buttons=visibleText(S.UI.pool,'button')
@@ -220,14 +235,14 @@ firstDot.motionFocus=false; S.UI.scroll.mouseOver=false; GameTooltip.SetText=sav
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then dot.scripts.OnClick(); ok(S.UI.details:IsShown()); S.UI.details:Hide(); break end end
 local oldContext=S.Context; S.Context=function() local c=oldContext(); c.warnings={}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='','no boilerplate footer'); S.Context=oldContext
 S.Context=function() local c=oldContext(); c.warnings={'Useful warning'}; return c end; S.UI:Render(); ok(S.UI.footer:GetText()=='Useful warning','actual warnings retained'); S.Context=oldContext
--- Zoom, pan, reset, cursor anchoring and graph independence through the actual UI callbacks.
-local frontier=S.UI.activeChart; local key=frontier.key
-local function chartButton(title)
-  local b=visibleText(S.UI.pool,'button')[title]; ok(b and b.scripts.OnClick,'chart button: '..title); b.scripts.OnClick()
+local function noChartButtons()
+  local buttons=visibleText(S.UI.pool,'button')
+  for _,name in ipairs({'+','-','Reset zoom','Left','Right','Up','Down','Zoom zurücksetzen','Links','Rechts','Hoch','Runter'}) do ok(not buttons[name],'removed chart button '..name) end
+  for title in pairs(visibleText(S.UI.pool,'text')) do ok(not title:match('^Zoom:') and title~='Pan' and title~='Verschieben','removed zoom/pan label') end
 end
-chartButton('+'); near(S.UI:ChartView(key).zoom,2); near(S.UI.activeChart.xmax-S.UI.activeChart.xmin,(frontier.xmax-frontier.xmin)/2)
-local left=S.UI.activeChart.xmin; chartButton('Right'); ok(S.UI.activeChart.xmin>left)
-local low=S.UI.activeChart.ymin; chartButton('Up'); ok(S.UI.activeChart.ymin>low)
+-- Zoom, drag panning, cursor anchoring and graph independence via actual UI callbacks.
+do
+local frontier=S.UI.activeChart; local key=frontier.key
 local function visibleLinesWithinPlot()
   local plot=S.UI.activeChart
   local function inside(x,y) return x>=plot.gx-1e-6 and x<=plot.gx+plot.gw+1e-6 and -y>=plot.gy-1e-6 and -y<=plot.gy+plot.gh+1e-6 end
@@ -237,34 +252,127 @@ local function visibleLinesWithinPlot()
     end
   end
 end
-visibleLinesWithinPlot()
-chartButton('Reset zoom'); near(S.UI:ChartView(key).zoom,1)
-local oldCtrl,oldCursor=IsControlKeyDown,GetCursorPosition
-local ctrl=true; IsControlKeyDown=function() return ctrl end
-local plot=S.UI.activeChart
+local oldCtrl,oldCursor,oldAlt,oldMouse=IsControlKeyDown,GetCursorPosition,IsAltKeyDown,IsMouseButtonDown
+local ctrl,alt=true,false; local held
+IsControlKeyDown=function() return ctrl end
+IsAltKeyDown=function() return alt end
+IsMouseButtonDown=function(btn) return held==btn end
 S.UI.scroll.left=100; S.UI.scroll.top=900; S.UI.scroll.effectiveScale=1.2
 S.UI.scroll:SetVerticalScroll(80)
-GetCursorPosition=function() return (100+plot.gx+plot.gw*.7)*1.2,(900-plot.gy-plot.gh*.75+S.UI.scroll:GetVerticalScroll())*1.2 end
-local wheel=S.UI.scroll.scripts.OnMouseWheel
-wheel(S.UI.scroll,1); near(S.UI:ChartView(key).zoom,2); near(S.UI:ChartView(key).x,.35); near(S.UI:ChartView(key).y,.125)
-wheel(S.UI.scroll,-1); near(S.UI:ChartView(key).zoom,1)
--- Mouse-wheel forwarding also works when a spell point receives the event.
+local cursorX,cursorY
+local function setCursor(ax,ay)
+  local plot=S.UI.activeChart
+  cursorX=(100+plot.gx+plot.gw*ax)*1.2
+  cursorY=(900-plot.gy-plot.gh*(1-ay)+S.UI.scroll:GetVerticalScroll())*1.2
+end
+GetCursorPosition=function() return cursorX,cursorY end
+local function chartArea() return S.UI.pool.items.chartarea[1] end
+local function wheel(delta)
+  chartArea().scripts.OnMouseWheel(chartArea(),delta)
+end
+local function update() S.UI.frame.scripts.OnUpdate(S.UI.frame,.05) end
+local function move(dx,dy)
+  cursorX=cursorX+dx*S.UI.activeChart.gw*1.2
+  cursorY=cursorY+dy*S.UI.activeChart.gh*1.2
+  update()
+end
+noChartButtons()
+setCursor(.7,.25); wheel(1); near(S.UI:ChartView(key).zoom,2); near(S.UI:ChartView(key).x,.35); near(S.UI:ChartView(key).y,.125)
+near(S.UI.activeChart.xmax-S.UI.activeChart.xmin,(frontier.xmax-frontier.xmin)/2)
+wheel(-1); near(S.UI:ChartView(key).zoom,1)
+held='MiddleButton'; chartArea().scripts.OnMouseDown(chartArea(),held); ok(not S.UI.chartDrag,'cannot pan at full zoom'); held=nil
+-- Wheel forwarding over dots and plot background.
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
   dot.scripts.OnMouseWheel(dot,1); near(S.UI:ChartView(key).zoom,2); break
 end end
-chartButton('Reset zoom')
-ctrl=false; S.UI.scroll:SetVerticalScroll(100); wheel(S.UI.scroll,1); near(S.UI.scroll:GetVerticalScroll(),48); near(S.UI:ChartView(key).zoom,1)
-ctrl=true; GetCursorPosition=function() return 0,0 end
-wheel(S.UI.scroll,-1); near(S.UI.scroll:GetVerticalScroll(),100); near(S.UI:ChartView(key).zoom,1)
-IsControlKeyDown,GetCursorPosition=oldCtrl,oldCursor
-chartButton('+'); near(S.UI:ChartView(key).zoom,2)
-S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
+setCursor(.5,.5); held='MiddleButton'; chartArea().scripts.OnMouseDown(chartArea(),held); ok(S.UI.chartDrag,'middle drag from plot')
+move(.2,-.2); near(S.UI:ChartView(key).x,.25); near(S.UI:ChartView(key).y,.225)
+ok(S.UI.chartDrag,'drag continues across redraw')
+move(2,2); near(S.UI:ChartView(key).x,0); near(S.UI:ChartView(key).y,0)
+move(-.4,-.4); near(S.UI:ChartView(key).x,.2); near(S.UI:ChartView(key).y,.2)
+held=nil; update(); ok(not S.UI.chartDrag,'mouse release ends drag even outside plot')
+local released=S.UI:ChartView(key); move(-.1,-.1); near(S.UI:ChartView(key).x,released.x); near(S.UI:ChartView(key).y,released.y)
+visibleLinesWithinPlot()
+-- Alt-left starts over a point and never opens its spell, even after releasing Alt.
+setCursor(.5,.5)
+local dot; for _,v in ipairs(S.UI.pool.items.dot or {}) do if v:IsShown() then dot=v; break end end
+-- Zoom around an actual point to guarantee it remains visible.
+if not dot then
+  wheel(-1)
+  for _,v in ipairs(S.UI.pool.items.dot or {}) do if v:IsShown() then dot=v; break end end
+  local plot=S.UI.activeChart
+  local ax=(dot.point[4]+dot:GetWidth()/2-plot.gx)/plot.gw
+  local ay=1-(-dot.point[5]+dot:GetHeight()/2-plot.gy)/plot.gh
+  setCursor(ax,ay); wheel(1)
+  dot=nil
+  for _,v in ipairs(S.UI.pool.items.dot or {}) do if v:IsShown() then dot=v; break end end
+end
+ok(dot,'visible point for drag')
+alt=true; held='LeftButton'; dot.scripts.OnMouseDown(dot,held); ok(S.UI.chartDrag,'alt-left drag from dot')
+local beforeDrag=S.UI:ChartView(key); move(-.1,.1)
+near(S.UI:ChartView(key).x,math.min(.5,beforeDrag.x+.05)); near(S.UI:ChartView(key).y,math.max(0,beforeDrag.y-.05))
+alt=false; held=nil; update(); ok(not S.UI.chartDrag)
+dot.scripts.OnClick(dot,'LeftButton'); ok(not S.UI.details:IsShown(),'drag release cannot open details')
+for _,v in ipairs(S.UI.pool.items.dot or {}) do if v:IsShown() then dot=v; break end end
+dot.scripts.OnMouseDown(dot,'LeftButton'); dot.scripts.OnClick(dot,'LeftButton'); ok(S.UI.details:IsShown(),'ordinary point click retained'); S.UI.details:Hide()
+setCursor(.5,.5); wheel(-1); near(S.UI:ChartView(key).zoom,1)
+ctrl=false; S.UI.scroll:SetVerticalScroll(100); wheel(1); near(S.UI.scroll:GetVerticalScroll(),48); near(S.UI:ChartView(key).zoom,1)
+ctrl=true; cursorX,cursorY=0,0; wheel(-1); near(S.UI.scroll:GetVerticalScroll(),100); near(S.UI:ChartView(key).zoom,1)
+setCursor(.5,.5); wheel(1); near(S.UI:ChartView(key).zoom,2)
+local originalBreakpoints=S.Breakpoints; local sweepCalls=0
+S.Breakpoints=function(...) sweepCalls=sweepCalls+1; return originalBreakpoints(...) end
+S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering); near(sweepCalls,1)
 local breakKey=S.UI.activeChart.key; ok(breakKey~=key); near(S.UI:ChartView(breakKey).zoom,1)
-chartButton('+'); near(S.UI:ChartView(breakKey).zoom,2); visibleLinesWithinPlot()
+noChartButtons(); setCursor(.5,.5); wheel(1); near(S.UI:ChartView(breakKey).zoom,2); visibleLinesWithinPlot()
+alt=true; held='LeftButton'; chartArea().scripts.OnMouseDown(chartArea(),held); ok(S.UI.chartDrag)
+move(-.2,.2); near(S.UI:ChartView(breakKey).x,.35); near(S.UI:ChartView(breakKey).y,.15); visibleLinesWithinPlot()
+alt=false; held=nil; update(); ok(not S.UI.chartDrag); near(sweepCalls,1,'drag and zoom reuse breakpoint sweep')
 local zoomed=S.UI.activeChart
-chartButton('-'); near(S.UI:ChartView(breakKey).zoom,1); ok(S.UI.activeChart.xmax-S.UI.activeChart.xmin>zoomed.xmax-zoomed.xmin)
-S.db.graph='frontier'; S.UI:Render(); near(S.UI:ChartView(key).zoom,2); chartButton('Reset zoom')
-S.db.graph='breakpoints'; S.UI:Render(); near(S.UI:ChartView(breakKey).zoom,1)
+setCursor(.5,.5); wheel(-1); near(S.UI:ChartView(breakKey).zoom,1); ok(S.UI.activeChart.xmax-S.UI.activeChart.xmin>zoomed.xmax-zoomed.xmin)
+S.db.graph='frontier'; S.UI:Render(); near(S.UI:ChartView(key).zoom,2); setCursor(.5,.5); wheel(-1)
+-- Test closing the window during a gesture, and ensure the viewport is independent.
+setCursor(.5,.5); wheel(1); held='MiddleButton'; chartArea().scripts.OnMouseDown(chartArea(),held); ok(S.UI.chartDrag)
+S.UI.frame:Hide(); ok(not S.UI.chartDrag); held=nil; S.UI.frame:Show()
+setCursor(.5,.5); wheel(-1)
+S.db.graph='breakpoints'; S.UI:Render(); near(S.UI:ChartView(breakKey).zoom,1); near(sweepCalls,2,'normal render invalidates sweep'); S.Breakpoints=originalBreakpoints
+IsControlKeyDown,GetCursorPosition,IsAltKeyDown,IsMouseButtonDown=oldCtrl,oldCursor,oldAlt,oldMouse
+-- Spell family colors do not change the underlying coordinates or point sizes.
+local oldKnown=S.live.known; S.live.known=S.Copy(oldKnown); S.live.known[139]=true; S.live.known[10929]=true
+S.db.graph='frontier'; S.UI:Render(true)
+local function colorEquals(a,b) for i=1,4 do near(a[i],b[i],'RGBA') end end
+local function chartPoints()
+  local result={}
+  for _,v in ipairs(S.UI.pool.items.dot or {}) do if v:IsShown() then
+    result[v.hoverText]={color=v.tex.color,size=v.tex:GetWidth(),x=v.point[4],y=v.point[5]}
+  end end
+  return result
+end
+local plain=chartPoints(); S.db.spellColors=true; S.UI:Render()
+local colored=chartPoints(); local priestContext=S.Context()
+local legends=visibleText(S.UI.pool,'text'); local unique={}
+for _,r in ipairs(S.Rows(priestContext,'single')) do
+  local name=S.RowName(r); local point=colored[name..' R'..r.rank]
+  if point then
+    local expected=S.UI:SpellColor('PRIEST',r.spell)
+    colorEquals(point.color,expected); ok(legends[name],'visible family legend')
+    near(point.x,plain[name..' R'..r.rank].x); near(point.y,plain[name..' R'..r.rank].y); near(point.size,plain[name..' R'..r.rank].size)
+    unique[r.spell.key]=expected
+  end
+end
+ok(unique.greater and unique.renew and unique.greater~=unique.renew,'greater heal and renew have different colors')
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+  local families,colors={},{}
+  for _,spell in ipairs(S.classes[class].spells) do
+    local color=S.UI:SpellColor(class,spell); ok(color~=S.W.color.accent,'explicit palette for '..class..' '..spell.key)
+    if families[spell.key] then colorEquals(color,families[spell.key])
+    else local key=table.concat(color,','); ok(not colors[key],'distinct predefined family colors'); colors[key]=true; families[spell.key]=color end
+  end
+end
+S.db.spellColors=false; S.UI:Render()
+for name,v in pairs(chartPoints()) do colorEquals(v.color,plain[name].color) end
+S.live.known=oldKnown
+S.db.graph='breakpoints'; S.UI:Render()
+end
 
 ctx=S.Context(); S.UI:Details(S.Calculate(g,ctx),ctx); ok(S.UI.details:IsShown()); S.UI:CopyText(S.DiagnosticText(ctx),'Test'); ok(S.UI.copyFrame:IsShown())
 combat=true; ev.scripts.OnEvent(ev,'PLAYER_REGEN_DISABLED'); ok(not S.UI.frame:IsShown()); S.UI:Toggle(); ok(not S.UI.frame:IsShown()); combat=false; ev.scripts.OnEvent(ev,'PLAYER_REGEN_ENABLED'); ok(not S.UI.frame:IsShown())
@@ -531,16 +639,37 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
     dot.scripts.OnEnter(dot); ok(S.UI.pool.dotHover:IsShown(),'German tooltip visible'); dot.scripts.OnLeave(dot); break
   end end
+  -- Render the optional family-color legend for all classes, target views and German spell names.
+  S.db.spellColors=true
+  for _,view in ipairs({'single','multi'}) do
+    S.db.view=view; S.UI.category=nil; S.UI:Render(true)
+    local expected={}
+    for _,r in ipairs(S.Rows(german,view)) do if r.standard and not r.separate then
+      local name=S.RowName(r)..' R'..r.rank..(S.RowVariant(r) and ' ('..S.RowVariant(r)..')' or '')..(r.spell.multi and ' ×'..r.targets or '')
+      expected[name]=r.spell
+    end end
+    local labels=visibleText(S.UI.pool,'text'); local count=0
+    for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
+      local spell=expected[dot.hoverText]; ok(spell,'localized point identity')
+      local color=S.UI:SpellColor(class,spell)
+      for i=1,4 do near(dot.tex.color[i],color[i],'localized stable spell color') end
+      ok(labels[S.DisplaySpellName(spell.id,spell.name)],'localized color legend')
+      count=count+1
+    end end
+    ok(count>0,'colored plot for '..class..' '..view)
+  end
+  S.db.spellColors=false; S.db.view='single'; S.UI.category=nil
   S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
   local bk=S.UI.activeChart.key
-  local zb=visibleText(S.UI.pool,'button'); ok(zb['Zoom zurücksetzen'] and zb['Links'] and zb['Rechts'] and zb['Hoch'] and zb['Runter'],'German chart controls')
-  if S.UI:ChartView(bk).zoom<16 then zb['+'].scripts.OnClick(); ok(S.UI:ChartView(bk).zoom>1) end
-  visibleText(S.UI.pool,'button')['Zoom zurücksetzen'].scripts.OnClick()
+  noChartButtons()
+  S.UI:ChangeChartView(bk,S.ChartZoom(S.UI:ChartView(bk),2)); ok(S.UI:ChartView(bk).zoom>1)
+  S.UI:ChangeChartView(bk,{zoom=1,x=0,y=0})
   local breakLabels=visibleText(S.UI.pool,'text'); local rankTransition=false
   for title in pairs(breakLabels) do if title:find('Heilkraft -> ',1,true) then rankTransition=true end; ok(not title:find('→',1,true),'no unsupported arrow glyph') end
   ok(rankTransition,'German rank transition')
   S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button')
   ok(langButtons['Diagnose kopieren'] and langButtons['Alle Zauberdaten kopieren'])
+  ok(visibleText(S.UI.pool,'text')['Zauber in HPS vs. HPM farblich unterscheiden'],'localized color preference')
   langButtons['Diagnose kopieren'].scripts.OnClick(); ok(S.UI.copyFrame.title:GetText()=='Charakterdiagnose'); S.UI.copyFrame:Hide()
   langButtons['English'].scripts.OnClick(); ok(S.UI.tabs.Spells.label:GetText()=='Spells')
   S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button'); langButtons['Automatic'].scripts.OnClick()
@@ -660,8 +789,12 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   for _,n in ipairs({1,5,10,25,50}) do ok(not buttons['+'..n],'no increment control') end
   ok(not visibleText(S.UI.pool,'text')['Stat increase'],'increment label removed')
   ok(not buttons['Reset zoom'],'heatmap has no chart zoom')
-  local cell
-  for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then cell=w; break end end
+  local cell,nameCell
+  for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then
+    if w.label.justifyH=='LEFT' then nameCell=nameCell or w else cell=cell or w end
+  end end
+  ok(nameCell and not nameCell.hoverText and not nameCell.scripts.OnEnter,'spell name cell is clickable without a tooltip')
+  nameCell.scripts.OnClick(nameCell); local title=S.UI.details.title:GetText(); ok(S.UI.details:IsShown()); S.UI.details:Hide()
   ok(cell and not cell.hoverText and not cell.scripts.OnEnter and not cell.scripts.OnLeave,'cell has no hover tooltip')
   local hover=S.UI.pool.dotHover
   cell.mouseOver=true; S.UI.scroll.mouseOver=true; S.UI.frame.scripts.OnUpdate(S.UI.frame,.05)
@@ -669,7 +802,7 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   local previousScroll=S.UI.scroll:GetVerticalScroll()
   cell.scripts.OnMouseWheel(cell,-1); ok(S.UI.scroll:GetVerticalScroll()>=previousScroll,'cell forwards normal scrolling')
   cell.mouseOver=false; S.UI.scroll.mouseOver=false
-  cell.scripts.OnClick(cell); ok(S.UI.details:IsShown()); S.UI.details:Hide()
+  cell.scripts.OnClick(cell); ok(S.UI.details:IsShown() and S.UI.details.title:GetText()==title,'spell name and first number open same details'); S.UI.details:Hide()
   buttons['3m'].scripts.OnClick(); ok(S.db.weightDuration==180)
   local edit=S.UI.pool.items.edit[1]; edit:SetText('7.5'); edit.scripts.OnEnterPressed(edit); ok(S.db.weightDuration==450)
   buttons=visibleText(S.UI.pool,'button'); buttons['HPS'].scripts.OnClick(); ok(S.db.weightMetric=='hps' and not visibleText(S.UI.pool,'button')['5m'])

@@ -1,7 +1,7 @@
 local addonName, S = ...
 S.interface = 16001
 S.dataBuild = '1.60.1.71427'
-S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', minimap = true, scale = 1, width = 930, height = 650, conditional = false, weightMetric = 'total', weightDuration = 300, weightSort = 'name', weightDescending = false, weightTargets = 0 }
+S.defaults = { language = 'auto', includeBuffs = true, highest = false, hideUnlearned = true, hideDominated = false, sort = 'hpm', descending = true, view = 'single', graph = 'frontier', spellColors = false, minimap = true, scale = 1, width = 930, height = 650, conditional = false, weightMetric = 'total', weightDuration = 300, weightSort = 'name', weightDescending = false, weightTargets = 0 }
 function S.Copy(t)
   if type(t) ~= 'table' then return t end
   local r = {}; for k,v in pairs(t) do r[k] = S.Copy(v) end; return r

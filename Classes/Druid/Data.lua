@@ -57,13 +57,18 @@ D.talents={
  {'swiftness',"Nature's Swiftness",1,{17116},'Schnelligkeit der Natur'},
  {'gift','Gift of Nature',5,{17104,24943,24944,24945,24946},'Gabe der Natur'},
  {'improvedTranq','Improved Tranquility',2,{17123,17124},'Verbesserte Gelassenheit'},
- {'livingSpirit','Living Spirit',3,{34151,34152,34153},'Lebendiger Geist'},
+ {'livingSpirit','Living Spirit',3,{1309631,34151,34152,34153},'Lebendiger Geist'},
  {'improvedRegrowth','Improved Regrowth',5,{17074,17075,17076,17077,17078},'Verbessertes Nachwachsen'},
  {'swiftmend','Swiftmend',1,{18562},'Rasche Heilung'},
  {'bloom','Bloom',1,{1328621},'Blüte'},
  {'wildgrowth','Wild Growth',1,{408120,409810},'Wildwuchs'},
 }
-D.traitIDs={genesis=104924,majesty=104927,dreamstate=134397,improvedTranq=134370}
+-- Stable node IDs observed in the level-60 Forever 71542 client.
+-- Preserve the older alternate node for Improved Tranquility.
+D.traitIDs={genesis=104924,majesty=104927,splendor=104928,dreamstate=134397,
+ heart=104958,naturalist=104922,subtlety=104917,reflection=104920,
+ improvedRejuv=104914,swiftness=104921,gift=104916,improvedTranq={104909,134370},
+ livingSpirit=104911,improvedRegrowth=104913,swiftmend=104912,bloom=104918,wildgrowth=104910}
 D.setKeys={'natureBounty','spellCrit','haste','swiftCD','tranqCD','castingSpirit','regrowthCast','rejuvTicks','healCost','htCritRefund'}
 D.sets={
  {key='wildheart',name='Wildheart Raiment',ids={185},items={16706,16714,16715,16716,16717,16718,16719,16720},bonuses={{3,'+18 healing power',hp=18},{5,"Nature's Bounty: 200 mana proc (1 PPM)",natureBounty=1},{6,'+8 mana per 5 sec',mp5=8}}},
@@ -82,4 +87,12 @@ D.sets={
  {key='marshal',name="Field Marshal's Refuge",ids={2077},items={},bonuses={{6,'+44 healing power',hp=44}}},
  {key='bloodguard',name="Blood Guard's Restoration",ids={1629},items={},bonuses={{6,'+33 healing power',hp=33}}},
 }
-D.relics={[249396]={spiritMultiplier=.05},[279250]={swiftCD=3},[22399]={htCast=.15},[22398]={regrowthRejuv=.05},[23004]={htRefund=25}}
+-- Cloth Devout pieces can be equipped by Druids as confirmed by live gear.
+-- Static effects are already represented by character stats; only differences
+-- from the selected snapshot are applied to hypothetical builds.
+for _,set in ipairs(S.Priest.sets) do
+  if set.key=='devout' or set.key=='devoutLegacy' then D.sets[#D.sets+1]=S.Copy(set) end
+end
+-- Idol of Synthesis (Forever item 272429): 1 sec per caster-owned HoT
+-- on the target at Swiftmend cast time. The required source HoT is certain.
+D.relics={[272429]={swiftPerHot=1},[249396]={spiritMultiplier=.05},[279250]={swiftCD=3},[22399]={htCast=.15},[22398]={regrowthRejuv=.05},[23004]={htRefund=25}}

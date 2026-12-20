@@ -21,7 +21,9 @@ local function scanTalents(c)
   for _,t in ipairs(P.talents) do
     result[t[1]]=0; byName[S.Fold(t[2])]=t; if t[5] then byName[S.Fold(t[5])]=t end; local german=S.translations.deDE[t[2]]; if german then byName[S.Fold(german)]=t end
     for _,id in ipairs(t[4]) do byID[id]=t; local name=S.SpellName(id); if name then byName[S.Fold(name)]=t end end
-    if traitIDs[t[1]] then byID[traitIDs[t[1]]]=t end
+    local node=traitIDs[t[1]]
+    if type(node)=='table' then for _,id in ipairs(node) do byID[id]=t end
+    elseif node then byID[node]=t end
   end
   local g=num(C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup)
   local config=g and num(C_SpecializationInfo and C_SpecializationInfo.GetCombatConfigIDForSpecGroup,g)
@@ -293,6 +295,9 @@ function S.DiagnosticText(c)
   elseif c.class=='DRUID' then
     lines[#lines+1]=T('Druid data: %s',L(tostring(c.tuningSource)))
     lines[#lines+1]=T('Equipped idol: %s | Base mana: %s',tostring(c.relicID),tostring(c.baseMana or S.Druid.baseMana[c.level]))
+    if (c.relic or {}).swiftPerHot then
+      lines[#lines+1]=T('Idol of Synthesis: %s sec Swiftmend cooldown reduction per own active HoT.',tostring(c.relic.swiftPerHot))
+    end
     lines[#lines+1]=T("Spirit-based MP5: %s | Omen of Clarity: %s | Clearcasting: %s | Nature's Swiftness: %s | Nature's Grace: %s",tostring(c.spiritRegen),tostring(c.omen),tostring(c.liveFreeCast),tostring(c.liveInstantCast),tostring(c.liveNatureGrace))
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
   else lines[#lines+1]=T('Discipline tuning: %s | %s',tostring(c.disciplineTuning),L(tostring(c.tuningSource))) end

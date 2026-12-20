@@ -553,6 +553,114 @@ S.overrides.talents={}; ctx=S.Context(); ok(S.DiagnosticText(ctx):find('Equipped
 S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.view=view; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'Druid render '..view..' '..tab) end end
 S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='channel'; S.UI:Render(); ok(not S.UI.rendering); S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
 S.UI:Details(D.Calculate(sm,S.Context(),1,false,rj),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(wg,S.Context(),5),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
+
+-- Level-60 Druid client regression: build 71542, German export with
+-- 594 effective healing power, 3 Wildheart + 3 Devout, Idol of Synthesis.
+-- Exported healing numbers are a regression of the model, not combat observations.
+do
+  local saved={UnitRace,GetBuildInfo,GetSpellBonusHealing,GetSpellCritChance,UnitSpellHaste,UnitStat,UnitPowerMax,UnitBaseMana,GetManaRegen,C_UnitAuras.GetAuraDataByIndex,C_SpecializationInfo.GetCombatConfigIDForSpecGroup}
+  function UnitRace() return 'Skyborne','Skyborne' end
+  function GetBuildInfo() return '1.60.1','71542','',16001 end
+  function GetSpellBonusHealing() return 594 end
+  function GetSpellCritChance() return 20.992698669434 end
+  function UnitSpellHaste() return 17.299987792969 end
+  function UnitStat(_,i) local v=i==4 and 281 or 274; return v,v end
+  function UnitPowerMax() return 5179 end
+  function UnitBaseMana() return 1244 end
+  function GetManaRegen() return 221.50499343872/5,120.25499343872/5 end
+  C_SpecializationInfo.GetCombatConfigIDForSpecGroup=function() return 6355655 end
+  local traits={
+    [104909]={2,17123},[104910]={1,408120},[104911]={3,1309631},[104912]={1,18562},
+    [104913]={5,17074},[104914]={3,17111},[104916]={5,17104},[104917]={3,17118},
+    [104918]={1,1328621},[104920]={3,17106},[104921]={1,17116},[104922]={5,17069},
+    [104923]={5,16814},[104924]={5,1223081},[104927]={2,1223082},
+    [104928]={1,1223083},[104958]={5,17003}}
+  C_Traits.GetTreeNodes=function() local result={}; for node in pairs(traits) do result[#result+1]=node end; table.sort(result); return result end
+  C_Traits.GetNodeInfo=function(_,id) return {activeRank=traits[id][1],activeEntry={entryID=id+1000000}} end
+  C_Traits.GetEntryInfo=function(_,id) return {definitionID=id-1000000} end
+  C_Traits.GetDefinitionInfo=function(id) return {spellID=traits[id][2]} end
+  local items={16693,18723,16718,270334,16690,16716,18682,280967,16714,16692,275740,13178,272439,18470,12110,18491,15805,272429}
+  GetInventoryItemID=function(_,slot) return items[slot] end
+  GetInventoryItemLink=function(_,slot) return items[slot] and 'item:'..items[slot] end
+  local setsByItem={[16693]=182,[16690]=182,[16692]=182,[16718]=185,[16716]=185,[16714]=185,[280967]=2112}
+  C_Item.GetItemInfo=function(link) local id=tonumber(tostring(link):match('%d+')); return unpack({[1]='Item '..id,[16]=setsByItem[id]},1,16) end
+  local buffIDs={1250925,1328827,446467,16609,22888}
+  C_UnitAuras.GetAuraDataByIndex=function(_,i) return buffIDs[i] and {spellId=buffIDs[i],name='Aura '..buffIDs[i]} end
+  local casts={ht={853,1279,1705,2131,2558,2558,2558,2558,2558,2558},rejuv={},regrowth={},tranq={},wildgrowth={},swiftmend={},innervate={}}
+  local costs={ht={25,55,110,190,280,350,425,520,630,755},rejuv={25,40,75,105,135,160,195,235,280,335},regrowth={70,125,170,210,250,305,370,445,525},tranq={375,505,695,925},wildgrowth={550,755,1050},swiftmend={249},innervate={62}}
+  local spellAPI={}
+  for _,v in ipairs(D.spells) do
+    local cost=costs[v.key][v.rank]
+    if cost then spellAPI[v.id]={cost=cost,ms=v.key=='regrowth' and 1705 or v.key=='wildgrowth' and 2131 or casts[v.key][v.rank] or 0} end
+  end
+  C_SpellBook.IsSpellKnown=function(id) return spellAPI[id]~=nil or id==16864 end
+  C_Spell.GetSpellPowerCost=function(id) return spellAPI[id] and {{type=0,cost=spellAPI[id].cost}} end
+  C_Spell.GetSpellInfo=function(id) return spellAPI[id] and {castTime=spellAPI[id].ms} end
+  S.overrides={stats={},talents={},sets={}}; S.db.includeBuffs=true; S.db.conditional=false
+  local scanned=S.Scan(); ok(scanned.build=='71542' and scanned.race=='Skyborne' and scanned.configID==6355655)
+  ok(scanned.sets.wildheart==3 and scanned.sets.devout==3 and scanned.sets.grovekeeper==1,'mixed cloth/leather set detection')
+  ok(scanned.relicID==272429 and scanned.relic.swiftPerHot==1)
+  local expectedTalents={genesis=5,majesty=2,splendor=1,heart=5,naturalist=5,subtlety=3,reflection=3,improvedRejuv=3,swiftness=1,gift=5,improvedTranq=2,livingSpirit=3,improvedRegrowth=5,swiftmend=1,bloom=1,wildgrowth=1}
+  for _,talent in ipairs(D.talents) do near(scanned.talents[talent[1]],expectedTalents[talent[1]] or 0,'export trait '..talent[1]) end
+  -- Verify stable node matching when names and spell IDs are unavailable or changed.
+  C_Traits.GetDefinitionInfo=function(id) return {spellID=id+9000000} end
+  scanned=S.Scan()
+  for key,rank in pairs(expectedTalents) do near(scanned.talents[key],rank,'node fallback '..key) end
+  local snapshot=S.Context()
+  near(snapshot.power,594,'live healing power not double counted'); near(snapshot.crit,20.992698669434); near(snapshot.haste,17.299987792969)
+  near(snapshot.spirit,274); near(snapshot.intellect,281); near(snapshot.mana,5179); near(snapshot.regen,221.50499343872); near(snapshot.castingRegen,120.25499343872); near(snapshot.spiritRegen,202.5)
+  near(snapshot.setEffects.hp,36,'nominal two +18 set bonuses'); near(snapshot.setEffects.proc,0)
+  ok(snapshot.useAPI and not snapshot.baselineValid)
+  local expected={
+    ht={88.31,170.70,307.42,518.29,793.82,1208.53,1660.93,2179.32,2601.08,3087.27,3556.44},
+    rejuv={455.59,486.34,570.91,640.10,853.97,1197.16,1624.91,1938.72,2169.35,2453.80,2707.50},
+    regrowth={725.19,978.72,1236.57,1719.19,2257.50,2924.59,3478.09,4107.81,4795.06},
+    tranq={635.26,1015.08,1465.83,1973.89},wildgrowth={761.11,1022.04,1274.74},innervate={0}}
+  local swift={rejuv={152.83,183.58,268.15,337.34,551.21,894.40,1322.15,1635.96,1866.59,2151.04,2404.74},
+    regrowth={207.18,315.48,435.81,683.01,955.58,1300.36,1566.39,1867.22,2216.18}}
+  local count,learned=0,0
+  for _,view in ipairs({'single','multi'}) do for _,row in ipairs(S.Rows(snapshot,view)) do
+    count=count+1
+    local source=row.sourceSpell; local key=row.spell.key; local api=spellAPI[row.spell.id]
+    local value=(source and swift[source.key][source.rank] or expected[key][row.rank])*row.targets
+    -- Export values were rounded to two decimals per target.
+    ok(math.abs(row.amount-value)<=.006*row.targets,'export amount '..row.spell.id..' '..row.targets..': '..row.amount..' vs '..value)
+    ok(row.eligible==(api~=nil and (not source or spellAPI[source.id]~=nil)),'export availability '..row.spell.id)
+    if row.eligible then learned=learned+1 end
+    if api then near(row.cost,api.cost,'live rank cost'); ok(row.costSource=='client')
+      if api.ms>0 then near(row.cast,api.ms/1000,'live rank cast'); ok(row.castSource=='client') end
+    end
+    if source then
+      near(row.cooldown,14); near(row.cooldown2HoTs,13); near(row.cooldown3HoTs,12)
+      near(row.cooldownHPS,row.amount/14)
+    end
+  end end
+  ok(count==87 and learned==84,'all exported ranks and target rows')
+  local r10=S.Calculate(dru('ht',10),snapshot); ok(math.abs(r10.hps-1206.91)<.006 and math.abs(r10.hpm-4.089)<.0006)
+  local rejuv10=S.Calculate(rj,snapshot); near(rejuv10.ticks,5); ok(math.abs(rejuv10.bloomHeal-302.76)<.006)
+  local rg9=S.Calculate(rg,snapshot); near(rg9.ticks,9); near(rg9.crit,.70992698669434)
+  local tr4=S.Calculate(tr,snapshot,5); near(tr4.cast,10/(1+snapshot.haste/100)); near(tr4.cooldown,120)
+  local sm10=D.Calculate(sm,snapshot,1,false,rj); ok(math.abs(sm10.cooldownHPS-153.65)<.006)
+  near(S.Calculate(inn,snapshot).manaGain,4050)
+  ok(S.DiagnosticText(snapshot):find('Idol of Synthesis:',1,true),'idol diagnostics')
+  local noIdol=S.Copy(snapshot); noIdol.relic=nil
+  local plain=D.Calculate(sm,noIdol,1,false,rj); near(plain.cooldown,15); near(plain.amount,sm10.amount)
+  local combo=S.Copy(snapshot); combo.setEffects.swiftCD=3; near(D.Calculate(sm,combo,1,false,rj).cooldown,11)
+  combo.talents.wildgrowth=0; ok(D.Calculate(sm,combo,1,false,rj).cooldown3HoTs==nil)
+  -- Hypothetically activating the Devout proc affects paid heals only;
+  -- adding or removing static bonus effects uses deltas against live HP.
+  S.overrides.sets['devout:5']=true; local proc=S.Context()
+  near(S.Calculate(dru('ht',10),proc).proc,10); near(S.Calculate(inn,proc).proc,0)
+  S.overrides.sets['devout:6']=true; near(S.Context().regen,snapshot.regen+8)
+  S.overrides.sets['devout:3']=false; near(S.Context().power,576)
+  S.overrides.sets={}
+  S.UI:Toggle(); S.UI:Details(sm10,snapshot)
+  local detailText=visibleText(S.UI.details.pool,'text')
+  ok(detailText['Cooldown with 2 own HoTs'] and detailText['Cooldown with 3 own HoTs'],'idol detail cooldowns')
+  S.UI.details:Hide(); S.UI:Toggle()
+  UnitRace,GetBuildInfo,GetSpellBonusHealing,GetSpellCritChance,UnitSpellHaste,UnitStat,UnitPowerMax,UnitBaseMana,GetManaRegen,C_UnitAuras.GetAuraDataByIndex,C_SpecializationInfo.GetCombatConfigIDForSpecGroup=unpack(saved,1,11)
+end
+
 UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo=oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef
 live=S.Scan(); ok(live.class=='PRIEST' and live.classData==S.Priest)
 -- Localization follows the client automatically and supports an independent saved override.

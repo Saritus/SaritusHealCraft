@@ -98,6 +98,7 @@ function D.Calculate(s,c,targets,condition,source)
   local a=components(s,c,directOnly,rejuvTarget)
   local variant,group,compareRank,eligibleRow=nil,nil,nil,eligible(s,c)
   local cd=s.cooldown or 0
+  local cooldown2HoTs,cooldown3HoTs
   if swift then
     if not source then
       for _,v in ipairs(D.spells) do if v.key=='rejuv' and (not source or eligible(v,c)) then source=v end end
@@ -115,6 +116,13 @@ function D.Calculate(s,c,targets,condition,source)
     group=s.key..':'..source.key; compareRank=source.rank
     eligibleRow=eligibleRow and eligible(source,c)
     cd=math.max(0,cd-(e.swiftCD or 0)-(rel.swiftCD or 0))
+    if (rel.swiftPerHot or 0)>0 then
+      -- Every source row represents one existing HoT; other owned HoTs are
+      -- target-dependent and shown separately rather than assumed active.
+      cooldown2HoTs=math.max(0,cd-2*rel.swiftPerHot)
+      if rank(t,'wildgrowth')>0 then cooldown3HoTs=math.max(0,cd-3*rel.swiftPerHot) end
+      cd=math.max(0,cd-rel.swiftPerHot)
+    end
   elseif s.key=='tranq' then cd=cd*(1-.3*rank(t,'improvedTranq'))*(1-(e.tranqCD or 0)) end
   local cost=s.manaPct and s.manaPct*(c.baseMana and c.baseMana>0 and c.baseMana or at(D.baseMana,c.level)) or s.mana
   if s.key=='ht' or s.key=='tranq' then cost=cost*(1-.02*rank(t,'tranquil')) end
@@ -146,8 +154,10 @@ function D.Calculate(s,c,targets,condition,source)
   -- Forever proc measurements: Nature's Bounty, shared Wildheart/Feralheart
   -- effect, 1 PPM priced on cast duration, minimum 1.5 sec, paid casts.
   -- https://github.com/wowsims/forever/issues/964 (EV-0144)
-  local proc=not res and cost>0 and (e.natureBounty or 0)>0 and math.min(cost-refund,200*math.max(1.5,cast)/60) or 0
-  local net=cost-refund-proc
+  local bounty=(e.natureBounty or 0)>0 and 200*math.max(1.5,cast)/60 or 0
+  -- Devout's five-piece proc is a separate per-cast expectation, not PPM.
+  local proc=not res and cost>0 and math.min(math.max(0,cost-refund),bounty+(e.proc or c.manaProc or 0)) or 0
+  local net=math.max(0,cost-refund-proc)
   local gcd=math.max(1,1.5/haste*(grace and .99 or 1)); local occupied=math.max(gcd,cast)
   local amount=res and 0 or (a.direct+a.hot+a.bloom)*targets
   local delivered=s.key=='tranq' and cast or (a.duration>0 and cast+a.duration or occupied)
@@ -170,6 +180,7 @@ function D.Calculate(s,c,targets,condition,source)
     cost=cost,costSource=costSource,castSource=castSource,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,
     hps=res and 0 or amount/occupied,hpm=not res and net>0 and amount/net or nil,mps=net/occupied,casts=not res and casts or nil,
     poolHealing=not res and casts and casts*amount or nil,delivery=not res and not swift and amount/math.max(.01,delivered) or nil,
+    cooldown2HoTs=cooldown2HoTs,cooldown3HoTs=cooldown3HoTs,
     cooldownHPS=not res and amount/math.max(occupied,cd) or nil,tick=a.ticks>0 and a.hot/a.ticks or nil,perTarget=amount/targets,
     manaGain=manaGain,duration=res and s.duration or (a.duration>0 and a.duration or nil),ticks=a.ticks>0 and a.ticks or nil,
     category=category,separate=s.key=='tranq',standard=not condition and eligibleRow and not res and not swift and net>0 and not free and not instant,

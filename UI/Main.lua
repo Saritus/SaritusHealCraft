@@ -503,6 +503,13 @@ function U:Details(r,c)
     left:SetHeight(height); right:SetHeight(height); y=y+height+1
   end
   line('Availability',r.eligible and 'Learned / available' or 'Hypothetical',r.eligible and C.accent or C.warn); line('Effect type',r.spell.kind); line('Spell ID / learned at level',r.spell.id..' / '..r.spell.level)
+  local mismatch=S.ModelMismatch(r,c)
+  if mismatch then
+    local warning={L('Warning: Normal spell model differs from client data.')}
+    if mismatch.cost then warning[#warning+1]=T('Mana cost: model %s, client %s.',F(mismatch.cost.model),F(mismatch.cost.client)) end
+    if mismatch.cast then warning[#warning+1]=T('Cast time: model %s s, client %s s.',F(mismatch.cast.model,3),F(mismatch.cast.client,3)) end
+    y=note(p,y+4,w,table.concat(warning,'\n'),C.warn)
+  end
   y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.binding>0 then line('Holy Binding self-healing',F(r.binding,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
   if r.sourceSpell then line('Required existing HoT',S.RowVariant(r)) end
   if r.directHeal~=nil then line('Expected direct healing',F(r.directHeal,2)); line('Expected periodic healing',F(r.periodicHeal,2)); if r.bloomHeal>0 then line('Bloom on natural expiry',F(r.bloomHeal,2)) end end
@@ -519,8 +526,9 @@ function U:Details(r,c)
     if r.cooldown3HoTs then line('Cooldown with 3 own HoTs',F(r.cooldown3HoTs,2)..'s') end
     y=note(p,y,w,'Idol of Synthesis: the main cooldown assumes only the required HoT. Additional own active HoTs at cast time reduce it further.')
   end
-  y=note(p,y+4,w,T('Confidence: %s. Values are theoretical; no overhealing, interrupted channels or target availability.',L(r.spell.confidence))..' '..L(r.spell.condition or '')..' '..L(r.effectNote or ''),C.warn)
-  line('Mana cost source',r.costSource); line('Cast time source',r.castSource)
-  W.Button(p,0,y,190,25,'Copy calculation',function() U:CopyText(label(r)..'\n'..S.DiagnosticText(c)..'\n'..T('Rank amount %s cost %s net %s cast %s HPS %s HPM %s',tostring(r.amount),tostring(r.cost),tostring(r.net),tostring(r.cast),tostring(r.hps),tostring(r.hpm))..'\n'..T('Coefficient %s penalty %s modifier %s',tostring(r.coefficient),tostring(r.penalty),tostring(r.modifier)),'Calculation diagnostics') end); y=y+35
+  -- Keep spell-specific mechanics and requirements without generic confidence text.
+  if r.spell.condition and r.spell.condition~='' then y=note(p,y+4,w,r.spell.condition) end
+  if r.effectNote and r.effectNote~='' then y=note(p,y+4,w,r.effectNote) end
+  y=y+8
   f.content:SetHeight(math.max(y,f.scroll:GetHeight())); f.scroll:UpdateScrollChildRect(); f.scroll:SetVerticalScroll(0)
 end

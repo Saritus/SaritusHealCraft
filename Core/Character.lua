@@ -245,6 +245,10 @@ function S.Context()
   c.useAPICost=sameMechanics
   c.useAPITiming=sameMechanics and o.stats.haste==nil
   c.useAPI=c.useAPICost and c.useAPITiming
+  -- Remember temporary effects on the original API snapshot even when
+  -- an unbuffed view clears the corresponding effective aura flags.
+  c.apiCostTransient=b.liveFreeCast
+  c.apiTimingTransient=b.liveInstantCast or b.liveNatureGrace
   c.snapshotSource=b==live and 'live' or 'captured baseline'
   -- Keep original inputs distinct from effective simulation values in diagnostics.
   c.detectedStats={}; c.snapshotStats={}

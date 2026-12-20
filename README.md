@@ -1,7 +1,5 @@
 # SaritusHealCraft (SHC)
 
-[Deutsch – Benutzerhandbuch](README.de.md)
-
 **World of Warcraft: Forever · Healing theorycraft**
 
 SaritusHealCraft helps you decide which healing spells and ranks to use before a raid. It compares expected healing, mana costs, cast times, healing per second (HPS) and healing per mana (HPM) using your character's actual statistics, talents, equipment and supported set bonuses.
@@ -73,7 +71,7 @@ Click any column header to sort; click it again to reverse the order. The highes
 
 ### Spell details
 
-Click a row or a graph point to inspect the calculation in more depth. Details include healing and absorption separately, non-critical healing range, scaling coefficients, downranking, critical chance, mana discounts and refunds, global cooldown, cast time, cooldown and mana-pool efficiency.
+Click a row or a graph point to inspect the calculation in more depth. Details include healing and absorption separately, non-critical healing range, scaling coefficients, downranking, critical chance, mana discounts and refunds, global cooldown, cast time, cooldown and mana-pool efficiency. When comparable client mana costs or cast times differ from the normal spell model, a warning shows both values. Missing data, incompatible hypothetical modifications, temporary free/instant-cast effects and API cast times for channeled spells do not trigger misleading warnings.
 
 Renew includes full-duration healing, per-tick healing and delivery HPS. Penance includes individual volleys and complete channel healing. Prayer of Mending includes its maximum modeled triggers. Absorption remains separate in the detail breakdown even when included in the main total. Chain Heal details show each jump separately. Riptide details show periodic healing and cooldown. Healing Stream Totem shows full-duration healing and delivery HPS. Mana Spring and Mana Tide show gross return per recipient and the maximum party return; Water Shield shows potential charge returns, including supported relic effects. Mana resource effects are not ranked as heals.
 
@@ -132,7 +130,7 @@ Use **Reset overrides** to restore the detected character. Overrides do not chan
 - Display preferences: window scale and minimap launcher visibility. Spell filters are available directly in the Spells tab; buff and activated-condition toggles are available in Spells and Analysis. Use **Reset window** if the window becomes difficult to locate or resize.
 - Supported set mana-return effects are included automatically in net cost and HPM. Random returns are averages, not guaranteed refunds. The detail panel shows the initial mana cost and expected return separately.
 - **Show activated-condition rows:** Compare normal results with additional conditions selected below, such as Renewed Hope on a target with Weakened Soul, Power Infusion or Litany of Light, or a Riptide-primed Chain Heal and Nature's Swiftness. Druid conditions include Nature's Swiftness, Clearcasting, Nature's Grace, a target with your Rejuvenation for the relevant idol, direct-only downranked Regrowth and Dreamstate. Only your class's conditions are shown. Enabled conditions are evaluated together, so select only those relevant to your comparison.
-- **Diagnostics and exports:** Copy character diagnostics or all spell data (both single-target and multi-target views, regardless of filters). The tables use tab-separated values suitable for pasting into a spreadsheet. You can also copy a single rank's calculation from its detail window. Use Ctrl+A and Ctrl+C (Cmd+A and Cmd+C on Mac) in the copy window.
+- **Diagnostics and exports:** Copy character diagnostics or all spell data (both single-target and multi-target views, regardless of filters). The tables use tab-separated values suitable for pasting into a spreadsheet. Use Ctrl+A and Ctrl+C (Cmd+A and Cmd+C on Mac) in the copy window.
 
 Window preferences and filters are saved locally by WoW. Spell mechanics and coefficients are maintained by SHC, not editable in the interface.
 

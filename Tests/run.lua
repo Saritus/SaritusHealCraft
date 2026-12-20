@@ -630,6 +630,7 @@ do
     if api then near(row.cost,api.cost,'live rank cost'); ok(row.costSource=='client')
       if api.ms>0 then near(row.cast,api.ms/1000,'live rank cast'); ok(row.castSource=='client') end
     end
+    ok(not S.ModelMismatch(row,snapshot),'no false Druid mismatch for export row '..row.spell.id)
     if source then
       near(row.cooldown,14); near(row.cooldown2HoTs,13); near(row.cooldown3HoTs,12)
       near(row.cooldownHPS,row.amount/14)
@@ -924,5 +925,107 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
 end
 GetLocale,C_Spell.GetSpellName,UnitClass,C_SpellBook.IsSpellKnown=savedLocale,savedName,savedClass,savedKnown
 S.db.language='auto'; S.Scan()
+end)()
+;(function()
+-- Model mismatch warnings: compare independent, unmodified model against the
+-- same snapshot's client data, without changing the displayed calculation.
+local previousLanguage=S.db.language
+local warningTitle='Warning: Normal spell model differs from client data.'
+local function detailsText(row,context)
+  S.UI:Details(row,context)
+  local p=S.UI.details.pool
+  local texts=visibleText(p,'text')
+  local buttons=visibleText(p,'button')
+  for _,key in ipairs({'Mana cost source','Cast time source'}) do ok(not texts[S.L(key)],'removed details label') end
+  ok(not buttons[S.L('Copy calculation')],'removed calculation button')
+  local warning
+  for value in pairs(texts) do
+    ok(not value:find('Confidence:',1,true) and not value:find('Datenbasis:',1,true),'generic confidence removed')
+    if value:find(S.L(warningTitle),1,true) then warning=value end
+  end
+  return warning,texts
+end
+local function modelContext(classData,class)
+  return {class=class,classData=classData,level=60,race='Dwarf',power=400,crit=20,haste=15,
+    spirit=200,intellect=300,mana=6000,baseMana=1244,known={},api={},talents={},
+    setEffects={},conditions={},settings=S.Copy(S.defaults),useAPICost=true,useAPITiming=true}
+end
+S.db.language='enUS'
+for _,spec in ipairs({{S.Priest,'PRIEST',g},{S.Shaman,'SHAMAN',hw},{S.Druid,'DRUID',ht}}) do
+  local context=modelContext(spec[1],spec[2]); local s=spec[3]
+  context.known[s.id]=true
+  local model=S.Calculate(s,context)
+  ok(S.ModelMismatch(model,context)==nil,'missing API')
+  ok(not detailsText(model,context),'no missing-data warning')
+  context.api[s.id]={cost=model.cost,cast=S.Round(model.cast*1000)/1000}
+  local matched=S.Calculate(s,context); ok(not S.ModelMismatch(matched,context),'matching API')
+  ok(not detailsText(matched,context),'no matching-data warning')
+  context.api[s.id]={cost=model.cost+12,cast=model.cast+.15}
+  local row=S.Calculate(s,context); local mismatch=S.ModelMismatch(row,context)
+  near(row.cost,model.cost+12); near(row.cast,model.cast+.15)
+  near(mismatch.cost.model,model.cost); near(mismatch.cost.client,row.cost)
+  near(mismatch.cast.model,model.cast); near(mismatch.cast.client,row.cast)
+  local warning=detailsText(row,context)
+  ok(warning and warning:find('Mana cost: model '..S.Fmt(model.cost)..', client '..S.Fmt(row.cost),1,true),'cost warning')
+  ok(warning:find('Cast time: model '..S.Fmt(model.cast,3),1,true),'cast warning')
+  S.db.language='deDE'
+  warning=detailsText(row,context)
+  ok(warning and warning:find('Manakosten: Modell ',1,true) and warning:find('Wirkzeit: Modell '..S.DisplayFmt(model.cast,3),1,true),'German warning')
+  S.db.language='enUS'
+  context.useAPITiming=false
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and mismatch.cost and not mismatch.cast,'haste override suppresses timing only')
+  context.useAPICost=false
+  ok(not S.ModelMismatch(S.Calculate(s,context),context),'incompatible overrides')
+  ok(not detailsText(S.Calculate(s,context),context),'warning cleared after override')
+  context.useAPICost=true; context.useAPITiming=true
+  context.liveFreeCast=true
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and not mismatch.cost and mismatch.cast,'free cast suppresses cost only')
+  context.liveFreeCast=false; context.liveInstantCast=true
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and mismatch.cost and not mismatch.cast,'instant aura suppresses cast only')
+  context.liveInstantCast=false; context.liveNatureGrace=true
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and mismatch.cost and not mismatch.cast,'temporary cast buff')
+  context.liveNatureGrace=false; context.apiCostTransient=true; context.apiTimingTransient=true
+  ok(not S.ModelMismatch(S.Calculate(s,context),context),'temporary effects on captured baseline')
+  context.apiCostTransient=nil; context.apiTimingTransient=nil
+  context.known[s.id]=false
+  ok(not S.ModelMismatch(S.Calculate(s,context),context),'unlearned spell')
+  context.known[s.id]=true
+  context.api[s.id]={cost=model.cost+1,cast=model.cast+.0009}
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and mismatch.cost and not mismatch.cast,'one mana mismatch; millisecond tolerance')
+  context.api[s.id]={cast=model.cast+.002}
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and mismatch.cast and not mismatch.cost,'partial API')
+  context.api[s.id]={cost=model.cost,cast=0}
+  mismatch=S.ModelMismatch(S.Calculate(s,context),context); ok(mismatch and mismatch.cast and not mismatch.cost,'valid unexpected zero cast time')
+end
+-- Instant spells and channels do not mistake API zero for a cast mismatch.
+local context=modelContext(S.Priest,'PRIEST')
+local renew=spell('renew',9); context.known[renew.id]=true; context.api[renew.id]={cost=renew.mana,cast=0}
+ok(not S.ModelMismatch(S.Calculate(renew,context),context),'normal instant')
+local penance=spell('penance',4); context.talents.penance=1; context.known[penance.id]=true
+context.api[penance.id]={cost=penance.mana,cast=0}
+ok(not S.ModelMismatch(S.Calculate(penance,context),context),'Penance channel')
+context.api[penance.id].cost=penance.mana-10
+local mismatch=S.ModelMismatch(S.Calculate(penance,context),context); ok(mismatch and mismatch.cost and not mismatch.cast,'channel mana still comparable')
+context.talents.inner=1; context.conditions.inner=true; context.known[g.id]=true
+context.api[g.id]={cost=g.mana,cast=g.cast/(1+context.haste/100)}
+local conditional=S.Calculate(g,context,1,true)
+near(conditional.cost,0); ok(not S.ModelMismatch(conditional,context),'conditional free cast not a mismatch')
+context.api[g.id].cost=g.mana-10
+mismatch=S.ModelMismatch(S.Calculate(g,context,1,true),context)
+ok(mismatch and mismatch.cost and mismatch.cost.model==g.mana,'conditional row compares normal model')
+local dc=modelContext(S.Druid,'DRUID')
+dc.known[tr.id]=true; dc.api[tr.id]={cost=tr.mana,cast=0}
+ok(not S.ModelMismatch(S.Calculate(tr,dc,5),dc),'Tranquility channel')
+dc.talents.swiftmend=1; dc.known[sm.id]=true; dc.known[rj.id]=true
+dc.api[sm.id]={cost=249,cast=0}
+local swipe=D.Calculate(sm,dc,1,false,rj)
+ok(not S.ModelMismatch(swipe,dc),'Swiftmend required base-mana cost')
+dc.api[sm.id].cost=200
+mismatch=S.ModelMismatch(D.Calculate(sm,dc,1,false,rj),dc)
+ok(mismatch and mismatch.cost and mismatch.cost.model==249,'Swiftmend uses correct source and base mana')
+local warning,texts=detailsText(D.Calculate(sm,dc,1,false,rj),dc)
+ok(warning and texts[swipe.effectNote],'specific mechanics retained')
+S.UI.details:Hide()
+S.db.language=previousLanguage
 end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

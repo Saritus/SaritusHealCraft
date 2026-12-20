@@ -93,6 +93,38 @@ function S.Calculate(s,c,targets,condition)
   r.standard=not condition and eligible and not isResource and net>0 and cd<600
   return r
 end
+-- Compare the normal spell model with the API values from the same snapshot.
+-- Only run when opening details; ordinary calculations still prefer the API.
+function S.ModelMismatch(row,c)
+  local spell=row.spell
+  local api=c.api and c.api[spell.id]
+  if not api or not row.eligible then return nil end
+  local useCost=c.useAPICost; if useCost==nil then useCost=c.useAPI end
+  local useTiming=c.useAPITiming; if useTiming==nil then useTiming=c.useAPI end
+  local checkCost=useCost and not c.liveFreeCast and not c.apiCostTransient and S.Number(api.cost) and api.cost>=0
+  -- SpellInfo's cast time is not the duration of a channeled spell.
+  local checkCast=useTiming and spell.kind~='channel' and not c.liveInstantCast and not c.liveNatureGrace and not c.apiTimingTransient and S.Number(api.cast) and api.cast>=0
+  if not checkCost and not checkCast then return nil end
+  -- Shallow copy: Calculate is read-only. Bypass client replacement and
+  -- conditional scenarios to obtain the independent normal spell model.
+  local modelContext={}
+  for k,v in pairs(c) do modelContext[k]=v end
+  modelContext.useAPI=false; modelContext.useAPICost=false; modelContext.useAPITiming=false
+  modelContext.api=nil
+  local model
+  if spell.class=='DRUID' then model=S.Druid.Calculate(spell,modelContext,row.targets,false,row.sourceSpell)
+  else model=S.Calculate(spell,modelContext,row.targets,false) end
+  local mismatch={}
+  -- Costs are whole mana; a difference of even one mana is observable.
+  if checkCost and S.Round(model.cost)~=S.Round(api.cost) then
+    mismatch.cost={model=model.cost,client=api.cost}
+  end
+  -- Ignore sub-millisecond / one-millisecond API rounding differences.
+  if checkCast and math.abs(model.cast-api.cast)>.001+1e-8 then
+    mismatch.cast={model=model.cast,client=api.cast}
+  end
+  return next(mismatch) and mismatch or nil
+end
 function S.Rows(c,view)
   if c.class=="DRUID" or c.classData==S.Druid then return S.Druid.Rows(c,view) end
   if c.class=="SHAMAN" or c.classData==S.Shaman then return S.Shaman.Rows(c,view) end

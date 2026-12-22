@@ -83,7 +83,7 @@ function H.Calculate(s,c,targets,condition)
   if s.talent and c.talentOverrides and c.talentOverrides[s.talent] and rank(t,s.talent)>0 then eligible=s.level<=c.level end
   if s.level>c.level then eligible=false end
   local casts=net>0 and math.floor(c.mana/net) or nil
-  local category=resource and 'resource' or totem and 'totem' or s.kind=='chain' and 'chain' or s.kind=='hot' and 'hot' or 'direct'
+  local category=resource and 'resource' or totem and 'totem' or (s.kind=='chain' and targets>1) and 'chain' or s.kind=='hot' and 'hot' or 'direct'
   local delivery=not resource and heal/math.max(.01,duration or occupied) or nil
   local out={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=heal,heal=heal,absorption=0,binding=0,aegis=0,base=base,min=(lo+coeff*(hp+extra))*mult,max=(hi+coeff*(hp+extra))*mult,normal=resource and 0 or normal*weight,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*(hp+extra),modifier=mult,growth=growth,cost=cost,costSource=costSource,castSource=castSource,net=net,refund=refund,proc=0,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=heal/occupied,hpm=not resource and net>0 and heal/net or nil,mps=net/occupied,casts=not resource and casts or nil,poolHealing=not resource and casts and casts*heal or nil,delivery=delivery,cooldownHPS=not resource and heal/math.max(occupied,cd,totem and duration or 0) or nil,tick=not resource and ticks and expected/ticks or nil,perTarget=resource and 0 or expected,manaGain=manaGain,resourceTick=resourceTick,partyMana=partyMana,duration=duration,ticks=ticks,jumpHeals=jumps,category=category,separate=totem,standard=not condition and eligible and not resource and net>0 and not (c.liveInstantCast and s.cast>0)}
   if totem then out.effectNote='Full five-minute potential, not burst healing. Compare totems separately; the per-tick coefficient and guardian modifiers are estimates.'
@@ -95,13 +95,11 @@ end
 function H.Rows(c,view)
   local rows={}; local k=c.conditions or {}
   for _,s in ipairs(H.spells) do
-    if (view=='multi' and s.multi) or (view=='single' and not s.multi) then
-      for n=1,s.maxTargets or 1 do
+    for _,n in ipairs(S.TargetCounts(s,view)) do
         local r=H.Calculate(s,c,n,false); rows[#rows+1]=r
         if c.settings.conditional and ((k.riptide and s.key=='chain' and rank(c.talents,'riptide')>0) or (k.swiftness and s.cast>0 and rank(c.talents,'swiftness')>0 and not c.liveInstantCast)) then
           local a=H.Calculate(s,c,n,true); if a.amount~=r.amount or a.cast~=r.cast then rows[#rows+1]=a end
         end
-      end
     end
   end
   return rows

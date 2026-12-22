@@ -304,7 +304,10 @@ function S.DiagnosticText(c)
     end
     lines[#lines+1]=T("Spirit-based MP5: %s | Omen of Clarity: %s | Clearcasting: %s | Nature's Swiftness: %s | Nature's Grace: %s",tostring(c.spiritRegen),tostring(c.omen),tostring(c.liveFreeCast),tostring(c.liveInstantCast),tostring(c.liveNatureGrace))
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
-  else lines[#lines+1]=T('Discipline tuning: %s | %s',tostring(c.disciplineTuning),L(tostring(c.tuningSource))) end
+  else
+    lines[#lines+1]=T('Discipline tuning: %s | %s',tostring(c.disciplineTuning),L(tostring(c.tuningSource)))
+    for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
+  end
   for _,w in ipairs(c.warnings) do lines[#lines+1]=T('WARNING: %s',w) end
   lines[#lines+1]=L('Talents:'); for _,t in ipairs(c.classData.talents) do lines[#lines+1]=S.TalentName(t,c.talentNames)..': '..c.talents[t[1]]..'/'..t[3] end
   lines[#lines+1]=L('Traits read from client:'); for _,v in ipairs(c.traitDetails) do lines[#lines+1]=v end

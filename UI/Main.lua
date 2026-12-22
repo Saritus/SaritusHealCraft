@@ -238,14 +238,14 @@ local spellPalette={
 }
 function U:SpellColor(class,spell) return (spellPalette[class] or {})[spell.key] or C.accent end
 function U:SpellLegend(p,w,y,c,rows)
-  local seen={}; for _,r in ipairs(rows) do seen[r.spell.key]=r end
+  local seen,mixed={},{}; for _,r in ipairs(rows) do if seen[r.spell.key] and S.RowName(r)~=S.RowName(seen[r.spell.key]) then mixed[r.spell.key]=true end; seen[r.spell.key]=r end
   local shown={}; local col=0; local width=w/3
   for _,spell in ipairs(c.classData.spells) do
     if seen[spell.key] and not shown[spell.key] then
       shown[spell.key]=true
       local x=col*width
       W.Rect(p,x,y+7,10,10,self:SpellColor(c.class,spell))
-      text(p,x+16,y,width-22,24,S.RowName(seen[spell.key]),C.text,12)
+      text(p,x+16,y,width-22,24,mixed[spell.key] and S.DisplaySpellName(spell.id,spell.name) or S.RowName(seen[spell.key]),C.text,12)
       col=col+1; if col==3 then col=0; y=y+24 end
     end
   end
@@ -255,9 +255,9 @@ function U:Analysis(c,w)
   local p=self.pool; local y=self:StatStrip(c,w); y=self:ViewControls(w,y)
   W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); W.Button(p,344,y,166,26,'Stat Weights',function() opt('graph','weights') end,S.db.graph=='weights'); y=y+35
   if S.db.graph=='weights' then return self:Weights(c,w,y) end
-  local cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'}} or {{'All',nil},{'Multi','multi'}}
-  if c.class=='SHAMAN' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
-  if c.class=='DRUID' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Hybrid','hybrid'}} or {{'All',nil},{'HoT','hot'},{'Channel','channel'}} end
+  local cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'},{'Bounce','bounce'}} or {{'All',nil},{'Multi','multi'},{'HoT','hot'},{'Channel','channel'}}
+  if c.class=='SHAMAN' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Totem','totem'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
+  if c.class=='DRUID' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Hybrid','hybrid'},{'Channel','channel'}} or {{'All',nil},{'HoT','hot'},{'Channel','channel'}} end
   local valid=false; for _,a in ipairs(cats) do if a[2]==self.category then valid=true end end; if not valid then self.category=nil end
   local rows=S.Rows(c,S.db.view); local good={}; for _,r in ipairs(rows) do if r.standard and (self.category and r.category==self.category or not self.category and not r.separate) then good[#good+1]=r end end
   if S.db.graph=='frontier' then
@@ -287,12 +287,46 @@ function U:Analysis(c,w)
     for _,a in ipairs(cats) do local cat=a[2]; if cat then local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,L(a[1])..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end end
     return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
   end
-  local families={}; local seen={}; for _,r in ipairs(rows) do if r.standard and not seen[r.spell.key] then seen[r.spell.key]=r; families[#families+1]={r.spell.key,S.RowName(r)} end end
+  local families,seen,scenarios={},{},{}
+  for _,r in ipairs(rows) do if r.standard then
+    local family=r.spell.key
+    if not seen[family] then
+      seen[family]=r; families[#families+1]={family,S.RowName(r)}
+      scenarios[family]={list={},byKey={}}
+    end
+    local group=scenarios[family]; local id=S.ScenarioKey(r)
+    if not group.byKey[id] then group.byKey[id]=r; group.list[#group.list+1]=r end
+  end end
   if #families==0 then return note(p,y,w,'No eligible paid spells for breakpoint analysis.',C.warn) end
   if not seen[self.breakFamily] then self.breakFamily=families[1][1] end
-  local x=0; for _,a in ipairs(families) do local bw=math.min(w,math.max(122,#a[2]*7+16)); if x+bw>w then x=0; y=y+30 end; local key=a[1]; W.Button(p,x,y,bw,25,a[2],function() U.breakFamily=key; refresh() end,self.breakFamily==key); x=x+bw+6 end; y=y+34
-  local key=c.class..':'..S.db.view..':breakpoints:'..self.breakFamily
-  local representative=seen[self.breakFamily]; local targets=representative.holyBinding and 2 or 1
+  local x=0
+  for _,a in ipairs(families) do
+    local group=scenarios[a[1]]
+    local name=#group.list==1 and a[2] or S.DisplaySpellName(seen[a[1]].spell.id,seen[a[1]].name)
+    local bw=math.min(w,math.max(122,#name*7+16)); if x+bw>w then x=0; y=y+30 end
+    local key=a[1]; W.Button(p,x,y,bw,25,name,function() U.breakFamily=key; refresh() end,self.breakFamily==key); x=x+bw+6
+  end
+  y=y+34
+  local group=scenarios[self.breakFamily]
+  self.breakScenario=self.breakScenario or {}
+  local familyKey=c.class..':'..S.db.view..':'..self.breakFamily
+  local selection=self.breakScenario[familyKey]
+  if not group.byKey[selection] then selection=S.ScenarioKey(group.list[1]); self.breakScenario[familyKey]=selection end
+  local representative=group.byKey[selection]
+  if #group.list>1 then
+    x=0
+    for _,r in ipairs(group.list) do
+      local id=S.ScenarioKey(r)
+      local name='×'..r.targets
+      if r.targetScenario and r.targetScenario.selfMode=='extra' then name=name..L(' [+self]')
+      elseif r.targetScenario and r.targetScenario.selfMode=='included' then name=name..L(' [Oracle]') end
+      local bw=math.max(55,#name*7+16); if x+bw>w then x=0; y=y+29 end
+      W.Button(p,x,y,bw,24,name,function() U.breakScenario[familyKey]=id; refresh() end,selection==id); x=x+bw+6
+    end
+    y=y+32
+  end
+  local key=c.class..':'..S.db.view..':breakpoints:'..self.breakFamily..':'..selection
+  local targets=representative.targetScenario or representative.targets
   local cached=self.breakpointCache
   if not cached or cached.key~=key then
     local family,breaks,limit=S.Breakpoints(c,self.breakFamily,nil,targets)
@@ -303,7 +337,7 @@ function U:Analysis(c,w)
   local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
   local cx=S.Copy(c)
   local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,targets,false).hpm or 0 end
-  local function rankName(s) return S.RowName({spell=s,name=s.name,holyBinding=representative.holyBinding})..' R'..s.rank end
+  local function rankName(s) return label(S.Calculate(s,c,targets,false)) end
   for _,v in ipairs(family) do maxY=math.max(maxY,value(v.s,limit)) end; maxY=math.ceil(maxY*1.1)
   local plot=self:Plot(p,key,gx,gy,gw,gh,limit,maxY,0,1)
   for i,v in ipairs(family) do
@@ -324,8 +358,8 @@ function U:Analysis(c,w)
   text(p,0,top,w,16,'HPM',C.muted,10); y=gy+gh+30
   text(p,0,y,w,20,T('Current healing power: %s  |  Healing power on X-axis; HPM on Y-axis',F(c.power)),C.muted,11,'CENTER'); y=y+26
   for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,rankName(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
-  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.RowName({spell=b.spell,name=b.spell.name,holyBinding=representative.holyBinding}),b.spell.rank),C.accent,12); y=y+24 end
-  return note(p,y,w,representative.holyBinding and 'Calculated for both injured targets (primary target and priest). Curves use the same client or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.' or 'Calculated using one target / full duration and the active character model. Curves use the same available client costs or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.')
+  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.RowName(S.Calculate(b.spell,c,targets,false)),b.spell.rank),C.accent,12); y=y+24 end
+  return note(p,y,w,T('Calculated for %d healing targets using the selected scenario and full effect duration. Very narrow rank transitions may be missed by numerical sampling.',representative.targets))
 end
 -- A single score scale represents absolute improvement, not a row-normalized percentage.
 local function compactNumber(v,digits)
@@ -365,12 +399,17 @@ function U:Weights(c,w,y)
   boolBtn(p,0,y,145,'Highest ranks','highest'); boolBtn(p,151,y,142,'Hide unlearned','hideUnlearned')
   W.Edit(p,299,y,w-299,25,self.search,function(v) U.search=v; refresh() end,'Search by spell name or rank; Enter to apply.')
   y=y+32
+  local all,ref,maxAbs=S.StatWeights(c,metric,duration,q.view)
   if q.view=='multi' then
+    local counts={[0]=true}; for _,r in ipairs(all) do counts[r.targets]=true end
+    if not counts[q.weightTargets] then q.weightTargets=0 end
     text(p,0,y,144,25,'Targets',C.muted)
-    for i=0,5 do W.Button(p,148+i*58,y,52,25,i==0 and 'All' or tostring(i),function() opt('weightTargets',i) end,q.weightTargets==i) end
+    local x=148
+    for i=0,6 do if counts[i] then
+      local n=i; W.Button(p,x,y,52,25,n==0 and 'All' or tostring(n),function() opt('weightTargets',n) end,q.weightTargets==n); x=x+58
+    end end
     y=y+32
   end
-  local all,ref,maxAbs=S.StatWeights(c,metric,duration,q.view)
   local filters={highest=q.highest,hideUnlearned=q.hideUnlearned,search=self.search}
   local rows=S.Filter(all,filters)
   if q.view=='multi' and q.weightTargets>0 then
@@ -504,7 +543,7 @@ function U:Details(r,c)
     local height=24; if left.label.GetStringHeight then height=math.max(height,math.ceil(left.label:GetStringHeight())+4,math.ceil(right.label:GetStringHeight())+4) end
     left:SetHeight(height); right:SetHeight(height); y=y+height+1
   end
-  line('Availability',r.eligible and 'Learned / available' or 'Hypothetical',r.eligible and C.accent or C.warn); line('Effect type',r.holyBinding and 'Multi-target' or r.spell.kind); line('Spell ID / learned at level',r.spell.id..' / '..r.spell.level)
+  line('Availability',r.eligible and 'Learned / available' or 'Hypothetical',r.eligible and C.accent or C.warn); line('Effect type',r.holyBinding and 'Multi-target' or (r.targets==1 and (r.spell.kind=='group' or r.spell.kind=='chain')) and 'direct' or r.spell.kind); if r.spell.kind~='resource' then line('Healing targets',tostring(r.targets)) end; line('Spell ID / learned at level',r.spell.id..' / '..r.spell.level)
   local mismatch=S.ModelMismatch(r,c)
   if mismatch then
     local warning={L('Warning: Normal spell model differs from client data.')}
@@ -512,7 +551,7 @@ function U:Details(r,c)
     if mismatch.cast then warning[#warning+1]=T('Cast time: model %s s, client %s s.',F(mismatch.cast.model,3),F(mismatch.cast.client,3)) end
     y=note(p,y+4,w,table.concat(warning,'\n'),C.warn)
   end
-  y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.holyBinding then line('Primary target healing',F(r.perTarget,2)); line('Holy Binding self-healing',F(r.binding,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
+  y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.holyBinding then line('Primary target healing',F(r.perTarget,2)); line('Holy Binding self-healing',F(r.binding,2)) end; if (r.oracleHealing or 0)>0 then line('Base spell healing',F(r.primaryHealing,2)); line('Expected Oracle self-healing',F(r.oracleHealing,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
   if r.sourceSpell then line('Required existing HoT',S.RowVariant(r)) end
   if r.directHeal~=nil then line('Expected direct healing',F(r.directHeal,2)); line('Expected periodic healing',F(r.periodicHeal,2)); if r.bloomHeal>0 then line('Bloom on natural expiry',F(r.bloomHeal,2)) end end
   if r.firstTick and r.lastTick and math.abs(r.firstTick-r.lastTick)>.01 then line('First / last tick (per target)',F(r.firstTick,2)..' / '..F(r.lastTick,2)) end
@@ -530,7 +569,8 @@ function U:Details(r,c)
   end
   -- Keep spell-specific mechanics and requirements without generic confidence text.
   if r.spell.condition and r.spell.condition~='' then y=note(p,y+4,w,r.spell.condition) end
-  if r.effectNote and r.effectNote~='' then y=note(p,y+4,w,r.effectNote) end
+  if r.effectNotes then for _,desc in ipairs(r.effectNotes) do y=note(p,y+4,w,desc) end
+  elseif r.effectNote and r.effectNote~='' then y=note(p,y+4,w,r.effectNote) end
   y=y+8
   f.content:SetHeight(math.max(y,f.scroll:GetHeight())); f.scroll:UpdateScrollChildRect(); f.scroll:SetVerticalScroll(0)
 end

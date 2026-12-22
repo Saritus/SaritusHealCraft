@@ -182,8 +182,7 @@ function S.WeightPerformance(r,c,metric,T,delivery)
   return total
 end
 local function recalc(row,c)
-  if row.spell.class=='DRUID' then return S.Druid.Calculate(row.spell,c,row.targets,row.condition,row.sourceSpell) end
-  return S.Calculate(row.spell,c,row.targets,row.condition)
+  return S.RecalculateRow(row,c)
 end
 function S.ImpactScore(original,improved,reference)
   if not (S.Number(original) and S.Number(improved) and S.Number(reference)) or reference<=0 then return nil end

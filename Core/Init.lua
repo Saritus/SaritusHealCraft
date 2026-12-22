@@ -42,7 +42,7 @@ function S.LoadSettings()
   if not S.Number(S.db.weightDuration) then S.db.weightDuration=300 end
   S.db.weightDuration=S.Clamp(S.Round(S.db.weightDuration),30,1200)
   if not S.Number(S.db.weightTargets) then S.db.weightTargets=0 end
-  S.db.weightTargets=S.Clamp(S.Round(S.db.weightTargets),0,5)
+  S.db.weightTargets=S.Clamp(S.Round(S.db.weightTargets),0,6); if S.db.weightTargets==1 then S.db.weightTargets=0 end
   if not ({name=true,power=true,intellect=true,spirit=true,crit=true,haste=true,mp5=true})[S.db.weightSort] then S.db.weightSort='name' end
   -- Discard obsolete calculation-repair preferences from earlier releases.
   for _,k in ipairs({"grouped","rankGrace","rankFloor","rankDecay","rankPenalty","lowPenalty","holyCritMode","expectedProcs","rankOverrides","weightIncrement"}) do S.db[k]=nil end

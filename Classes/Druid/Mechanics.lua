@@ -208,9 +208,9 @@ function D.Rows(c,view)
     end
   end
   for _,s in ipairs(D.spells) do
-    if (view=='multi' and s.multi) or (view=='single' and not s.multi) then
-      if s.key=='swiftmend' then for _,src in ipairs(D.spells) do if src.key=='rejuv' or src.key=='regrowth' then add(s,1,src) end end
-      else for n=1,s.maxTargets or 1 do add(s,n) end end
+    for _,n in ipairs(S.TargetCounts(s,view)) do
+      if s.key=='swiftmend' then for _,src in ipairs(D.spells) do if src.key=='rejuv' or src.key=='regrowth' then add(s,n,src) end end
+      else add(s,n) end
     end
   end
   return rows

@@ -50,7 +50,9 @@ function S.SetName(set)
   return S.L(set.name)
 end
 function S.RowName(r)
-  return S.DisplaySpellName(r.spell.id,r.name)..(r.holyBinding and S.L(' [+self]') or '')
+  local extra=r.holyBinding or (r.targetScenario and r.targetScenario.selfMode=='extra')
+  local included=r.targetScenario and r.targetScenario.selfMode=='included'
+  return S.DisplaySpellName(r.spell.id,r.name)..(extra and S.L(' [+self]') or included and S.L(' [Oracle]') or '')
 end
 function S.SpellRank(s) return S.DisplaySpellName(s.id,s.name)..' R'..s.rank end
 function S.RowVariant(r)

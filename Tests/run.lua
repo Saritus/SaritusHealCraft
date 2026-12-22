@@ -39,7 +39,7 @@ c.talents={aegis=3}; r=S.Calculate(g,c); near(r.aegis,math.min(1200,(1960+500*3/
 c.talents={shield=3,soul=1,mental=3}; r=S.Calculate(spell('shield',10),c); near(r.absorption,(928+50)*1.2); near(r.heal,0); near(r.cost,382); near(r.cooldown,0)
 c.talents={penance=1,mending=1,nova=1}; r=S.Calculate(spell('penance',4),c); near(r.amount,(425+500*.19)*1.1*3); near(r.cast,2); near(r.tick,r.amount/3)
 r=S.Calculate(spell('mending',3),c,5); near(r.amount,(413+500*.43)*1.1*5)
-local rows=S.Rows(c,'multi'); local count=0; for _,v in ipairs(rows) do if v.spell.key=='prayer' and v.rank==5 then count=count+1; near(v.amount,v.perTarget*v.targets) end end; ok(count==5,'five group rows')
+local rows=S.Rows(c,'multi'); local count=0; for _,v in ipairs(rows) do if v.spell.key=='prayer' and v.rank==5 then count=count+1; near(v.amount,v.perTarget*v.targets) end end; ok(count==4,'four multi-target group rows')
 local f,dom=S.Frontier({{id='a',standard=true,hps=4,hpm=4},{id='b',standard=true,hps=3,hpm=3},{id='c',standard=true,hps=5,hpm=2}}); ok(#f==2 and dom.b and not dom.a)
 local single=S.Rows(c,'single'); local filtered=S.Filter(single,{hideUnlearned=true,highest=true}); for _,v in ipairs(filtered) do if v.spell.key=='greater' then ok(v.rank==5) end end
 -- Rank filtering honors the availability toggle, including entirely unlearned families.
@@ -59,8 +59,8 @@ checkHighest(S.Filter(S.Rows(learner,'single'),{highest=true,hideUnlearned=false
 checkHighest(S.Filter(S.Rows(learner,'single'),{highest=true,hideUnlearned=true}),'greater',5,false,0)
 local partialMulti=S.Copy(c)
 local prayer5=spell('prayer',5); partialMulti.known={[prayer5.id]=false}
-checkHighest(S.Filter(S.Rows(partialMulti,'multi'),{highest=true,hideUnlearned=false}),'prayer',5,false,5)
-checkHighest(S.Filter(S.Rows(partialMulti,'multi'),{highest=true,hideUnlearned=true}),'prayer',4,true,5)
+checkHighest(S.Filter(S.Rows(partialMulti,'multi'),{highest=true,hideUnlearned=false}),'prayer',5,false,4)
+checkHighest(S.Filter(S.Rows(partialMulti,'multi'),{highest=true,hideUnlearned=true}),'prayer',4,true,4)
 S.Sort(single,{sort='hpm',descending=true,grouped=true}); ok(single[1].hpm>=single[2].hpm)
 for i=2,#single do if single[i].hpm then ok(single[i-1].hpm>=single[i].hpm,'sorting ignores obsolete grouping') end end
 -- Independent normalized chart viewports, pan bounds and line clipping.
@@ -395,12 +395,12 @@ local st=S.Calculate(stream,sh,5,false); near(st.ticks,150); near(st.duration,30
 local sp=S.Calculate(spring,sh,1,false); near(sp.manaGain,10*1.25*150); near(sp.partyMana,sp.manaGain*5); ok(sp.hpm==nil and not sp.standard)
 local mt=S.Calculate(tide,sh,1,false); near(mt.manaGain,290*1.25*4); near(mt.cooldown,300)
 local ws=S.Calculate(water,sh,1,false); near(ws.manaGain,360); sh.relic={waterCharges=1}; near(S.Calculate(water,sh,1,false).manaGain,480); sh.relic={hwCost=.05}; near(S.Calculate(hw,sh,1,false).cost,530); sh.relic={lhwCrit=4}; near(S.Calculate(lhw,sh,1,false).crit,.24); sh.relic={riptideCost=.05}; near(S.Calculate(rip,sh,1,false).cost,197); sh.relic=nil
-local multi=S.Rows(sh,'multi'); local single=S.Rows(sh,'single'); ok(#multi==34 and #single==28,'row counts'); local h,m=S.Leaders(multi); ok(h and h.spell.key=='chain' and m.spell.key=='chain'); h,m=S.Leaders(multi,'totem'); ok(h.spell.key=='stream' and m.spell.key=='stream'); local f=S.Frontier(multi,'totem'); ok(#f>0); local f2=S.Frontier(multi); for _,v in ipairs(f2) do ok(v.spell.key=='chain') end
+local multi=S.Rows(sh,'multi'); local single=S.Rows(sh,'single'); ok(#multi==26 and #single==36,'row counts'); local h,m=S.Leaders(multi); ok(h and h.spell.key=='chain' and m.spell.key=='chain'); h,m=S.Leaders(multi,'totem'); ok(h.spell.key=='stream' and m.spell.key=='stream'); local f=S.Frontier(multi,'totem'); ok(#f>0); local f2=S.Frontier(multi); for _,v in ipairs(f2) do ok(v.spell.key=='chain') end
 local shPartial=S.Copy(sh); shPartial.known[hw.id]=false; shPartial.known[ch.id]=false
 checkHighest(S.Filter(S.Rows(shPartial,'single'),{highest=true,hideUnlearned=false}),'hw',10,false,1)
 checkHighest(S.Filter(S.Rows(shPartial,'single'),{highest=true,hideUnlearned=true}),'hw',9,true,1)
-checkHighest(S.Filter(S.Rows(shPartial,'multi'),{highest=true,hideUnlearned=false}),'chain',3,false,3)
-checkHighest(S.Filter(S.Rows(shPartial,'multi'),{highest=true,hideUnlearned=true}),'chain',2,true,3)
+checkHighest(S.Filter(S.Rows(shPartial,'multi'),{highest=true,hideUnlearned=false}),'chain',3,false,2)
+checkHighest(S.Filter(S.Rows(shPartial,'multi'),{highest=true,hideUnlearned=true}),'chain',2,true,2)
 sh.settings.conditional=true; local has=false; for _,v in ipairs(S.Rows(sh,'multi')) do if v.condition and v.spell.key=='chain' then has=true end end; ok(has); sh.settings.conditional=false
 local ranks,breaks=S.Breakpoints(sh,'hw',1000); ok(#ranks==10 and #breaks>0); ok(S.ExportSpells(sh,multi):find('Jump 3',1,true))
 sh.api={[hw.id]={cost=558,cast=2}}; local tuning,src=H.DetectTuning(sh); ok(tuning and src:find('Live')); sh.api[hw.id]={cost=589,cast=2.5}; tuning=H.DetectTuning(sh); ok(not tuning); sh.api={}; ok(not H.DetectTuning(sh))
@@ -513,7 +513,7 @@ dc.conditions={naturegrace=true}; local gr=S.Calculate(ht,dc,1,true); near(gr.ca
 local iv=S.Calculate(inn,dc); near(iv.manaGain,2400); near(iv.cost,62); ok(not iv.standard and iv.hpm==nil)
 dc.conditions.dreamstate=true; near(S.Calculate(inn,dc,1,true).manaGain,1440); dc.conditions={}
 dc.api={[ht.id]={cast=2.3,cost=777}}; dc.useAPICost=true; dc.useAPITiming=true; near(S.Calculate(ht,dc).cast,2.3); near(S.Calculate(ht,dc).cost,777); dc.api={}
-local ds,dm=S.Rows(dc,'single'),S.Rows(dc,'multi'); ok(#ds==52 and #dm==35,'Druid row counts including each Swiftmend source rank')
+local ds,dm=S.Rows(dc,'single'),S.Rows(dc,'multi'); ok(#ds==59 and #dm==28,'Druid row counts including each Swiftmend source rank')
 local cnt=0; for _,v in ipairs(S.Filter(ds,{highest=true,hideUnlearned=true})) do if v.spell.key=='swiftmend' then cnt=cnt+1; ok(v.sourceSpell.rank==11 or v.sourceSpell.rank==9) end end; ok(cnt==2)
 local partialD=S.Copy(dc); partialD.known={[dru('rejuv',11).id]=false,[rg.id]=false}
 for _,hide in ipairs({true,false}) do
@@ -1152,7 +1152,7 @@ for _,lang in ipairs({'enUS','deDE'}) do
   ok(S.RowName(a[7])==baseName and S.RowName(b[7])==selfName)
   local export=S.ExportSpells(context,{a[7],b[7]})
   ok(export:find(baseName..'\t7\t1\ttrue\t1180.20',1,true) and export:find(selfName..'\t7\t2\ttrue\t1770.30',1,true))
-  ok(export:find('\t1180.20\t0.00\n',1,true) and export:find('\t1180.20\t590.10',1,true),'separate export primary and self amounts')
+  ok(export:find('\t1180.20\t0.00\t1\t0.00\n',1,true) and export:find('\t1180.20\t590.10',1,true),'separate export primary and self amounts')
   for _,view in ipairs({'single','multi'}) do
     S.db.view=view; S.UI.tab='Spells'; S.UI:Render(true)
     local expectedName=view=='single' and baseName or selfName
@@ -1195,5 +1195,201 @@ S.db.language='enUS'; context.talents.binding=0; S.db.view='multi'; S.db.graph='
 ok(S.UI.breakFamily~='flash' and not visibleText(S.UI.pool,'button')['Flash Heal [+self]'],'family disappears when talent removed')
 S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.db.language=restoreLanguage
 S.UI.search,S.UI.tab,S.UI.breakFamily,S.UI.category=restoreSearch,restoreTab,restoreFamily,restoreCategory
+end)()
+-- Target classification is a recipient-count invariant across all spell ranks,
+-- gear/talent states, and conditional scenarios, including derived calculations.
+;(function()
+local function setup(class)
+  local data=S.classes[class]
+  local c={class=class,classData=data,race='Dwarf',level=60,power=451,crit=12,haste=15,
+    mana=5551,spirit=300,intellect=297,regen=252,castingRegen=143,baseMana=1244,
+    spiritRegen=200,talents={},known={},api={},conditions={},settings=S.Copy(S.defaults),
+    setEffects={},manaProc=10,cooldownReduction=0,warnings={},talentOverrides={}}
+  for _,t in ipairs(data.talents) do c.talents[t[1]]=t[3] end
+  for _,sp in ipairs(data.spells) do c.known[sp.id]=true end
+  for _,k in ipairs({'litany','hope','riptide','swiftness','regrowthDirect','naturegrace'}) do c.conditions[k]=true end
+  return c
+end
+local function rowsByClass(c)
+  local ids={}; local result={single=S.Rows(c,'single'),multi=S.Rows(c,'multi')}
+  for _,view in ipairs({'single','multi'}) do
+    for _,r in ipairs(result[view]) do
+      ok((r.targets==1)==(view=='single'),c.class..' target view mismatch: '..r.name)
+      ok(not ids[r.id],'unique row ID across views: '..r.id); ids[r.id]=true
+      local x=S.RecalculateRow(r,c)
+      near(r.amount,x.amount); near(r.net,x.net); near(r.cast,x.cast)
+      ok(r.targets==x.targets and r.id==x.id,'recalculation preserves target scenario')
+    end
+  end
+  return result
+end
+local function find(rows,key,rank,targets,mode,condition)
+  for _,r in ipairs(rows) do
+    if r.spell.key==key and r.rank==rank and r.targets==targets and r.condition==(condition or false) and
+       (not mode or r.targetScenario and r.targetScenario.selfMode==mode) then return r end
+  end
+  error('missing '..key..' rank '..rank..' x'..targets..' '..tostring(mode))
+end
+local specs={
+ PRIEST={{'prayer',5,5},{'nova',6,5},{'mending',3,5},{'binding',6,2}},
+ SHAMAN={{'chain',3,3},{'stream',5,5}},
+ DRUID={{'wildgrowth',3,5},{'tranq',4,5}},
+}
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+  local context=setup(class)
+  local rows=rowsByClass(context)
+  for _,spec in ipairs(specs[class]) do
+    local key,rank,maxTargets=unpack(spec)
+    local one=find(rows.single,key,rank,1)
+    for count=2,maxTargets do
+      local r=find(rows.multi,key,rank,count)
+      local factor=key=='chain' and (count==2 and 1.5 or 1.75) or count
+      near(r.amount,one.amount*factor); near(r.net,one.net)
+      near(r.cast,one.cast); near(r.occupied,one.occupied)
+      if r.hpm then near(r.hpm,one.hpm*factor) end
+      if key=='mending' then ok(r.ticks==count and one.ticks==1,'Mending trigger count') end
+    end
+    if one.standard and one.hpm then
+      local f=S.Breakpoints(context,key,500,maxTargets)
+      for _,v in ipairs(f) do
+        ok(v.targets==maxTargets,'breakpoint uses selected group size')
+        local r=find(rows.multi,key,v.s.rank,maxTargets)
+        near(S.RecalculateRow(v.row,context).hpm,r.hpm)
+      end
+      ok(#f>0)
+    end
+  end
+  context.settings.conditional=true; rowsByClass(context)
+  if class=='SHAMAN' then
+    local conditionalRows=S.Rows(context,'single')
+    ok(find(conditionalRows,'chain',3,1,nil,true).targets==1)
+    ok(find(conditionalRows,'chain',3,1).category=='direct','one-target Chain Heal is direct')
+  end
+end
+local priest=setup('PRIEST')
+local base=rowsByClass(priest)
+priest.setEffects.oracleSelf=.02
+local active=rowsByClass(priest)
+for _,r in ipairs(base.single) do
+  local x=find(active.single,r.spell.key,r.rank,1)
+  near(x.amount,r.amount,'Oracle does not inflate one-target performance')
+end
+local greater=find(active.single,'greater',4,1)
+local greater2=find(active.multi,'greater',4,2,'extra')
+near(greater2.heal,greater.heal*1.02); near(greater2.oracleHealing,greater.heal*.02)
+near(greater2.amount,greater.amount+greater2.oracleHealing)
+near(greater2.net,greater.net); near(greater2.cast,greater.cast)
+local flash=find(active.single,'flash',7,1)
+local flash2=find(active.multi,'flash',7,2,'extra')
+near(flash2.binding,flash.heal*.5); near(flash2.oracleHealing,flash.heal*.02)
+near(flash2.heal,flash.heal*1.52); near(flash2.net,flash.net)
+for _,key in ipairs({'lesser','heal','renew','penance','grace','contingency','shield','desperate','sacrifice'}) do
+  if key~='grace' and key~='contingency' and key~='sacrifice' then
+    local r=find(active.single,key,1,1)
+    local found=false
+    for _,v in ipairs(active.multi) do if v.spell.key==key and v.rank==1 then found=true; near(v.oracleHealing,r.heal*.02) end end
+    ok(found==(key~='shield' and key~='desperate'),'Oracle valid recipient for '..key)
+  end
+end
+for _,key in ipairs({'prayer','mending'}) do
+  local r=find(active.multi,key,1,3,'base')
+  local included=find(active.multi,key,1,3,'included')
+  local extra=find(active.multi,key,1,3,'extra')
+  local solo=find(active.single,key,1,1,'base')
+  ok(r.id~=included.id and included.id~=extra.id and r.id~=extra.id,'same target count unique scenarios')
+  near(r.heal,3*solo.heal); near(included.heal,3.04*solo.heal); near(extra.heal,2.04*solo.heal)
+  near(included.net,r.net); near(extra.net,r.net)
+  local six=find(active.multi,key,1,6,'extra')
+  near(six.heal,5.1*solo.heal)
+  local f=S.Breakpoints(priest,key,500,extra.targetScenario)
+  ok(#f>0)
+  for _,v in ipairs(f) do
+    near(S.RecalculateRow(v.row,priest).hpm,find(active.multi,key,v.s.rank,3,'extra').hpm)
+    ok(v.row.targetScenario.selfMode=='extra' and v.targets==3)
+  end
+end
+local nova=find(active.multi,'nova',6,5,'included')
+local nova1=find(active.single,'nova',6,1)
+near(nova.heal,nova1.heal*5.08)
+near(find(active.multi,'nova',6,4,'base').heal,nova1.heal*4)
+near(find(active.multi,'nova',6,4,'included').heal,nova1.heal*4.06)
+local legacy=find(active.multi,'binding',6,2,'included')
+near(legacy.heal,find(active.single,'binding',6,1).heal*2.02)
+for _,r in ipairs(active.multi) do if r.spell.key=='nova' or r.spell.key=='binding' then ok(r.targets<=r.spell.maxTargets) end end
+priest.talents.binding=0
+local onlyOracle=find(S.Rows(priest,'multi'),'flash',7,2,'extra')
+near(onlyOracle.heal,flash.heal*1.02); ok(not onlyOracle.holyBinding)
+priest.talents.binding=1
+local renew=find(active.single,'renew',9,1)
+priest.setEffects.renewTicks=1
+local longer=S.Calculate(renew.spell,priest)
+near(longer.tick,renew.tick); near(longer.heal,renew.heal*1.2); near(longer.net,renew.net); near(longer.duration,18); ok(longer.ticks==6)
+-- Shared reference and matching marginal gain for each distinct scenario.
+priest.talents.aegis=0 -- isolate the extra healing from unchanged primary-target absorption
+for _,metric in ipairs({'amount','hps','hpm','total','endurance'}) do
+  local one,ref=S.StatWeights(priest,metric,300,'single')
+  local many,ref2=S.StatWeights(priest,metric,300,'multi')
+  near(ref,ref2)
+  local a,b=find(one,'greater',4,1),find(many,'greater',4,2,'extra')
+  for _,def in ipairs(S.weightStats) do
+    local x,y=a.weights[def[1]],b.weights[def[1]]
+    if x.gain then near(y.gain,x.gain*(metric=='endurance' and 1 or 1.02)) else ok(y.gain==nil) end
+  end
+end
+-- Test set scanning, thresholds and existing bonus override infrastructure.
+local savedClass,savedID,savedLink,savedItem=UnitClass,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo
+local savedDB,savedOverrides=S.db,S.overrides
+UnitClass=function() return 'Priest','PRIEST' end
+local gear={21348,21349,21350,21351,21352}; local count=2
+GetInventoryItemID=function(_,slot) if slot<=count then return gear[slot] end end
+GetInventoryItemLink=function(_,slot) if slot<=count then return 'item:'..gear[slot] end end
+C_Item.GetItemInfo=function() return 'Oracle item',nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,507 end
+S.db=S.Copy(S.defaults); S.overrides={stats={},sets={},talents={}}
+local scanned=S.Scan(); ok(scanned.sets.oracle==2 and scanned.setEffects.oracleSelf==0)
+count=3; scanned=S.Scan(); ok(scanned.sets.oracle==3); near(scanned.setEffects.oracleSelf,.02)
+count=5; scanned=S.Scan(); near(scanned.setEffects.renewTicks,1)
+S.overrides.sets['oracle:3']=false; near(S.Context().setEffects.oracleSelf,0)
+S.overrides.sets['oracle:3']=true; near(S.Context().setEffects.oracleSelf,.02)
+UnitClass,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo=savedClass,savedID,savedLink,savedItem
+S.db,S.overrides=savedDB,savedOverrides
+S.Scan()
+-- UI breakpoint selector and target filter use the same modeled row, in
+-- each language, including numeric target count and additional caster.
+local restoreContext,restoreDB,restoreTab,restoreFamily,restoreSearch=S.Context,S.db,S.UI.tab,S.UI.breakFamily,S.UI.search
+if not S.UI.frame:IsShown() then S.UI.frame:Show() end
+S.db=S.Copy(S.defaults); S.db.view='multi'; S.db.highest=true; S.db.hideUnlearned=true; S.db.graph='breakpoints'
+S.Context=function() return priest end; priest.settings=S.db; S.UI.tab='Analysis'; S.UI.search=''; S.UI.breakFamily='prayer'; S.UI.breakScenario={}
+for _,lang in ipairs({'enUS','deDE'}) do
+  S.db.language=lang; S.db.graph='breakpoints'; S.UI:Render(true)
+  local btns=visibleText(S.UI.pool,'button')
+  local extraLabel='×3'..S.L(' [+self]')
+  ok(btns['×3'] and btns[extraLabel] and btns['×3'..S.L(' [Oracle]')],'distinct breakpoint scenarios')
+  btns[extraLabel].scripts.OnClick()
+  local cache=S.UI.breakpointCache
+  ok(cache.family[1].row.targetScenario.baseTargets==2 and cache.family[1].targets==3)
+  local hpm=find(S.Rows(priest,'multi'),'prayer',1,3,'extra').hpm
+  ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(hpm,3)..' HPM'],'selected scenario HPM in chart')
+  S.db.graph='weights'; S.db.weightMetric='hpm'; S.UI:Render(true)
+  btns=visibleText(S.UI.pool,'button')
+  ok(not btns['1'] and btns['6'],'valid target counts only')
+  btns['6'].scripts.OnClick()
+  local cells=visibleText(S.UI.pool,'weightcell')
+  local name=S.RowName(find(S.Rows(priest,'multi'),'prayer',5,6,'extra'))..' R5 ×6'
+  ok(cells[name],'six-target Oracle scenario shown')
+  cells[name].scripts.OnClick(); ok(visibleText(S.UI.details.pool,'text')[S.L('Expected Oracle self-healing')])
+  S.UI.details:Hide()
+end
+for _,case in ipairs({{'SHAMAN','chain',3},{'DRUID','wildgrowth',3},{'DRUID','tranq',4}}) do
+  local context=setup(case[1]); S.Context=function() return context end; context.settings=S.db; S.db.language='enUS'; S.db.graph='breakpoints'; S.db.view='multi'; S.UI.breakFamily=case[2]; S.UI.category=nil; S.UI:Render(true)
+  local btns=visibleText(S.UI.pool,'button'); ok(btns['×3'],'native multi-target scenario selector')
+  btns['×3'].scripts.OnClick(); ok(S.UI.breakpointCache.family[1].targets==3)
+  local w=find(S.Rows(context,'multi'),case[2],case[3],3)
+  ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(w.hpm,3)..' HPM'],'native multi-target curve uses correct HPM')
+  S.db.view='single'; S.UI:Render(true)
+  ok(S.UI.breakpointCache.family[1].targets==1)
+  local solo=find(S.Rows(context,'single'),case[2],case[3],1)
+  ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(solo.hpm,3)..' HPM'],'native single-target curve uses correct HPM')
+end
+S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.UI.tab=restoreTab; S.UI.breakFamily=restoreFamily; S.UI.search=restoreSearch
 end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

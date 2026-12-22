@@ -54,18 +54,19 @@ end
 function S.Breakpoints(c,key,limit,targets)
   targets=targets or 1
   local rows={}; limit=limit or math.max(2000,c.power*2)
-  if key=='flash' and targets==2 and (c.talents.binding or 0)==0 then return rows,{},limit end
+
   local c0=S.Copy(c); c0.power=0
   local c1=S.Copy(c0); c1.power=1
   for _,s in ipairs(c.classData.spells) do if s.key==key then
     local a,b=S.Calculate(s,c0,targets,false),S.Calculate(s,c1,targets,false)
-    if a.standard and a.hpm and b.hpm then rows[#rows+1]={s=s,a=a.hpm,b=b.hpm-a.hpm,targets=a.targets,holyBinding=a.holyBinding} end
+    local requested=type(targets)=='table' and targets.baseTargets+(targets.selfMode=='extra' and 1 or 0) or targets
+    if a.targets==requested and (type(targets)~='table' or a.targetScenario.selfMode==targets.selfMode) and a.standard and a.hpm and b.hpm then rows[#rows+1]={s=s,a=a.hpm,b=b.hpm-a.hpm,targets=a.targets,holyBinding=a.holyBinding,row=a} end
   end end
   -- Piecewise effects (Aegis cap) can break linearity; use numerical sweep + bisection on actual engine.
   local cx=S.Copy(c)
   local function best(hp)
     cx.power=hp; local winner,score
-    for _,v in ipairs(rows) do local r=S.Calculate(v.s,cx,v.targets,false); if r.hpm and (not score or r.hpm>score) then winner,score=v.s,r.hpm end end
+    for _,v in ipairs(rows) do local r=S.RecalculateRow(v.row,cx); if r.hpm and (not score or r.hpm>score) then winner,score=v.s,r.hpm end end
     return winner,score
   end
   local points={}; local prev=best(0); if not prev then return rows,points,limit end

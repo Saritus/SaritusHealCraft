@@ -51,19 +51,21 @@ function S.Leaders(rows,category)
   end end end
   return h,p,bal and bal.row
 end
-function S.Breakpoints(c,key,limit)
+function S.Breakpoints(c,key,limit,targets)
+  targets=targets or 1
   local rows={}; limit=limit or math.max(2000,c.power*2)
+  if key=='flash' and targets==2 and (c.talents.binding or 0)==0 then return rows,{},limit end
   local c0=S.Copy(c); c0.power=0
   local c1=S.Copy(c0); c1.power=1
   for _,s in ipairs(c.classData.spells) do if s.key==key then
-    local a,b=S.Calculate(s,c0,1,false),S.Calculate(s,c1,1,false)
-    if a.standard and a.hpm and b.hpm then rows[#rows+1]={s=s,a=a.hpm,b=b.hpm-a.hpm} end
+    local a,b=S.Calculate(s,c0,targets,false),S.Calculate(s,c1,targets,false)
+    if a.standard and a.hpm and b.hpm then rows[#rows+1]={s=s,a=a.hpm,b=b.hpm-a.hpm,targets=a.targets,holyBinding=a.holyBinding} end
   end end
   -- Piecewise effects (Aegis cap) can break linearity; use numerical sweep + bisection on actual engine.
   local cx=S.Copy(c)
   local function best(hp)
     cx.power=hp; local winner,score
-    for _,v in ipairs(rows) do local r=S.Calculate(v.s,cx,1,false); if r.hpm and (not score or r.hpm>score) then winner,score=v.s,r.hpm end end
+    for _,v in ipairs(rows) do local r=S.Calculate(v.s,cx,v.targets,false); if r.hpm and (not score or r.hpm>score) then winner,score=v.s,r.hpm end end
     return winner,score
   end
   local points={}; local prev=best(0); if not prev then return rows,points,limit end

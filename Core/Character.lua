@@ -13,7 +13,7 @@ local function known(id)
   if slot then return true end
   return nil
 end
-local traitIDs={aegis=130569,binding=130585,litany=130584,penance=130563,mending=130580,hope=130564,soul=130568,improved=408,nova=442}
+local traitIDs={aegis=130569,binding={130585,105856},litany=130584,penance=130563,mending=130580,hope=130564,soul=130568,improved=408,nova=442}
 local function scanTalents(c)
   local traitIDs=c.classData.traitIDs or traitIDs
   local P=c.classData; local result,seen,details={},{},{}

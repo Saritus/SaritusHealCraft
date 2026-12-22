@@ -49,7 +49,7 @@ P.talents={
  {'nova','Holy Nova',1,{15237},'Heilige Nova'},
  {'improved','Improved Healing',3,{14912,15013,15014},'Verbessertes Heilen'},
  {'searing','Searing Light',2,{14909,15017},'Sengendes Licht'},
- {'binding','Holy Binding',1,{},'Heilige Bindung'},
+ {'binding','Holy Binding',1,{1328569},'Heilige Bindung'},
  {'litany','Litany of Light',2,{},'Litanei des Lichts'},
  {'guidance','Spiritual Guidance',5,{14901,15028,15029,15030,15031},'Geistige Führung'},
  {'healing','Spiritual Healing',3,{14898,15349,15354,15355,15356},'Spirituelle Heilung'},

@@ -49,7 +49,9 @@ function S.SetName(set)
   end
   return S.L(set.name)
 end
-function S.RowName(r) return S.DisplaySpellName(r.spell.id,r.name) end
+function S.RowName(r)
+  return S.DisplaySpellName(r.spell.id,r.name)..(r.holyBinding and S.L(' [+self]') or '')
+end
 function S.SpellRank(s) return S.DisplaySpellName(s.id,s.name)..' R'..s.rank end
 function S.RowVariant(r)
   if r.sourceSpell then return S.SpellRank(r.sourceSpell) end

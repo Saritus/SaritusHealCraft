@@ -12,6 +12,10 @@ function S.Calculate(s,c,targets,condition)
   if s.class=="SHAMAN" then return S.Shaman.Calculate(s,c,targets,condition) end
   targets=targets or 1; condition=condition or false
   local t=c.talents; local q=c.settings
+  -- Holy Binding is the same Flash Heal cast with a second recipient,
+  -- not an unconditional increase to the primary target's healing.
+  local holyBinding=s.key=='flash' and targets==2 and rank(t,'binding')>0
+  if s.key=='flash' then targets=holyBinding and 2 or 1 end
   local lvl=math.max(c.level,s.level)
   local growth=s.growth*S.Clamp((lvl-s.level)/s.growthLevels,0,1)
   local min,max=s.min+growth,s.max+growth
@@ -42,7 +46,7 @@ function S.Calculate(s,c,targets,condition)
   local healing=expected*count; local absorption=0; local binding=0; local aegis=0
   if isShield then absorption=healing; healing=0 end
   if s.key=='contingency' then absorption=s.absorbBase; end
-  if s.key=='flash' and rank(t,'binding')>0 then binding=healing*.5; healing=healing+binding end
+  if holyBinding then binding=healing*.5; healing=healing+binding end
   if s.kind~='hot' and s.kind~='contingency' and not s.noCrit and rank(t,'aegis')>0 then
     -- One critical nonperiodic event; cap per event. Full consumption is assumed.
     aegis=math.min(1200,normal*1.5*.05*rank(t,'aegis'))*crit*count; absorption=absorption+aegis
@@ -87,10 +91,15 @@ function S.Calculate(s,c,targets,condition)
   if s.level>c.level or (s.race and s.race~=c.race) then eligible=false end
   local manaPool=c.mana
   local casts=net>0 and math.floor(manaPool/net) or nil
-  local r={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=amount,heal=healing,absorption=absorption,binding=binding,aegis=aegis,base=base,min=(min+hp*coeff)*mult,max=(max+hp*coeff)*mult,normal=normal*count,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*hp,modifier=mult,growth=growth,cost=cost,costSource=costSource,castSource=castSource,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=amount/occupied,hpm=net>0 and amount/net or nil,mps=net/occupied,casts=casts,poolHealing=casts and casts*amount or nil,delivery=amount/math.max(.01,duration),cooldownHPS=amount/math.max(occupied,cd),tick=(s.ticks and (s.kind=='hot' and expected/s.ticks or expected)) or nil,perTarget=expected,manaGain=isResource and base+c.spirit or nil,healthCost=isResource and base or nil}
+  local r={spell=s,id=s.id..':'..targets..':'..tostring(condition),name=s.name,rank=s.rank,targets=targets,condition=condition,eligible=eligible,amount=amount,heal=healing,absorption=absorption,binding=binding,holyBinding=holyBinding,aegis=aegis,base=base,min=(min+hp*coeff)*mult,max=(max+hp*coeff)*mult,normal=normal*count,crit=crit,coefficient=coefficient,penalty=penalty,effectiveCoefficient=coeff,bonus=coeff*hp,modifier=mult,growth=growth,cost=cost,costSource=costSource,castSource=castSource,net=net,refund=refund,proc=proc,cast=cast,gcd=gcd,occupied=occupied,cooldown=cd,hps=amount/occupied,hpm=net>0 and amount/net or nil,mps=net/occupied,casts=casts,poolHealing=casts and casts*amount or nil,delivery=amount/math.max(.01,duration),cooldownHPS=amount/math.max(occupied,cd),tick=(s.ticks and (s.kind=='hot' and expected/s.ticks or expected)) or nil,perTarget=expected,manaGain=isResource and base+c.spirit or nil,healthCost=isResource and base or nil}
   if s.kind=='bounce' or isShield or isResource or s.kind=='contingency' then r.delivery=nil end
-  r.category=isResource and 'resource' or isShield and 'absorb' or s.kind=='hot' and 'hot' or s.kind=='channel' and 'channel' or s.multi and 'multi' or s.cooldown and s.cooldown>=600 and 'emergency' or 'direct'
+  r.category=isResource and 'resource' or isShield and 'absorb' or s.kind=='hot' and 'hot' or s.kind=='channel' and 'channel' or (s.multi or holyBinding) and 'multi' or s.cooldown and s.cooldown>=600 and 'emergency' or 'direct'
   r.standard=not condition and eligible and not isResource and net>0 and cd<600
+  if holyBinding then
+    r.effectNote='Holy Binding: assumes Flash Heal is cast on another injured player and the priest can use the full additional self-heal. Only one cast and mana cost are counted.'
+  elseif s.key=='flash' and rank(t,'binding')>0 then
+    r.effectNote='Only the primary heal is included here. Holy Binding self-healing is shown in Multi-target.'
+  end
   return r
 end
 -- Compare the normal spell model with the API values from the same snapshot.
@@ -138,7 +147,10 @@ function S.Rows(c,view)
   end
   for _,s in ipairs(data) do
     if (not s.legacy or c.known[s.id]) and (not s.race or s.race==c.race) then
-      if s.kind=='bounce' then if view=='multi' then add(s,s.ticks) end
+      if s.key=='flash' then
+        if view=='single' then add(s,1)
+        elseif view=='multi' and rank(c.talents,'binding')>0 then add(s,2) end
+      elseif s.kind=='bounce' then if view=='multi' then add(s,s.ticks) end
       elseif s.multi then if view=='multi' then if s.key=='binding' then add(s,2) else for n=1,5 do add(s,n) end end end
       elseif view=='single' then add(s,1) end
     end
@@ -151,10 +163,12 @@ function S.ExportSpells(c,rows)
   local F=S.Fmt
   local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier\tNormal min (full HoT or event)\tNormal max (full HoT or event)\tNormal total before secondary effects\tEffective crit pct\tTick expected\tEffective coefficient\tMana proc expected\tMana gained\tHealth sacrificed\tJump 1\tJump 2\tJump 3\tDuration\tTicks\tMana per pulse\tParty mana maximum'}
   if c.class=='DRUID' then out[1]=out[1]..'\tSource HoT\tDirect heal\tPeriodic heal\tBloom heal\tFirst tick\tLast tick' end
+  if c.class=='PRIEST' then out[1]=out[1]..'\tPrimary target heal (Flash Heal)\tHoly Binding self-healing' end
   if S.Language()=='deDE' then local headers={}; for header in out[1]:gmatch('[^\t]+') do headers[#headers+1]=S.L(header) end; out[1]=table.concat(headers,'\t') end
   for _,r in ipairs(rows) do
     out[#out+1]=table.concat({S.RowName(r),r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),S.L(r.costSource),S.L(r.castSource),F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5),F(r.min,2),F(r.max,2),F(r.normal,2),F(r.crit*100,4),F(r.tick,2),F(r.effectiveCoefficient,5),F(r.proc,2),F(r.manaGain,2),F(r.healthCost,2),F((r.jumpHeals or {})[1],2),F((r.jumpHeals or {})[2],2),F((r.jumpHeals or {})[3],2),F(r.duration,2),F(r.ticks),F(r.resourceTick,2),F(r.partyMana,2)},'\t')
     if c.class=='DRUID' then out[#out]=out[#out]..'\t'..table.concat({r.sourceSpell and S.SpellRank(r.sourceSpell) or '-', F(r.directHeal,2),F(r.periodicHeal,2),F(r.bloomHeal,2),F(r.firstTick,2),F(r.lastTick,2)},'\t') end
+    if c.class=='PRIEST' then out[#out]=out[#out]..'\t'..table.concat({F(r.spell.key=='flash' and r.perTarget or nil,2),F(r.holyBinding and r.binding or (r.spell.key=='flash' and 0 or nil),2)},'\t') end
   end
   return table.concat(out,'\n')
 end

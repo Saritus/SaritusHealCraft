@@ -95,7 +95,7 @@ function U:Spells(c,w)
   for i,r in ipairs(rows) do
     local f=W.Take(p,'row'); W.Place(f,p.parent,0,y,w,25); f.baseColor=i%2==0 and C.alt or C.panel; f:SetBackdropColor(unpack(f.baseColor)); f.icon:SetTexture(S.Icon(r.spell.id)); f.icon:SetDesaturated(not r.eligible)
     local suffix=(S.RowVariant(r) and ' ('..S.RowVariant(r)..')' or '')..(r.spell.multi and ' ×'..r.targets or ''); if r.spell.kind=='absorb' then suffix=suffix..' [A]' elseif r.spell.kind=='resource' then suffix=suffix..' [Mana]' elseif r.absorption>0 then suffix=suffix..' [+A]' end
-    if r.binding>0 then suffix=suffix..(S.Language()=='deDE' and ' [+selbst]' or ' [+self]') end; if r.condition then suffix=suffix..' *' end
+    if r.condition then suffix=suffix..' *' end
     local values={S.RowName(r)..suffix,tostring(r.rank),r.spell.kind=='resource' and not r.manaGain and c.class=='DRUID' and '-' or r.manaGain and ('+'..F(r.manaGain)..' Mana') or F(r.amount),F(r.net,r.net%1~=0 and 1 or 0)..(r.refund+r.proc>0 and ' *' or ''),r.cast==0 and L('Instant') or F(r.cast,2)..'s',(r.manaGain or (c.class=='DRUID' and r.spell.kind=='resource')) and '—' or F(r.hps),F(r.hpm,2)}
     for j=1,7 do local t=f.cells[j]; t:ClearAllPoints(); t:SetPoint('LEFT',f,'LEFT',positions[j]+(j==1 and 29 or 5),0); t:SetWidth(widths[j]-(j==1 and 35 or 12)); t:SetHeight(22); t:SetText(values[j]); t:SetWordWrap(false); t:SetTextColor(unpack(not r.eligible and C.muted or ((j==6 and bestH==r or j==7 and bestM==r) and C.accent or (r.condition and C.warn or C.text)))) end
     f:SetScript('OnClick',function() U:Details(r,c) end); y=y+25
@@ -238,14 +238,14 @@ local spellPalette={
 }
 function U:SpellColor(class,spell) return (spellPalette[class] or {})[spell.key] or C.accent end
 function U:SpellLegend(p,w,y,c,rows)
-  local seen={}; for _,r in ipairs(rows) do seen[r.spell.key]=true end
+  local seen={}; for _,r in ipairs(rows) do seen[r.spell.key]=r end
   local shown={}; local col=0; local width=w/3
   for _,spell in ipairs(c.classData.spells) do
     if seen[spell.key] and not shown[spell.key] then
       shown[spell.key]=true
       local x=col*width
       W.Rect(p,x,y+7,10,10,self:SpellColor(c.class,spell))
-      text(p,x+16,y,width-22,24,S.DisplaySpellName(spell.id,spell.name),C.text,12)
+      text(p,x+16,y,width-22,24,S.RowName(seen[spell.key]),C.text,12)
       col=col+1; if col==3 then col=0; y=y+24 end
     end
   end
@@ -287,21 +287,23 @@ function U:Analysis(c,w)
     for _,a in ipairs(cats) do local cat=a[2]; if cat then local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,L(a[1])..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end end
     return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
   end
-  local families={}; local seen={}; for _,r in ipairs(rows) do if r.standard and not seen[r.spell.key] then seen[r.spell.key]=true; families[#families+1]={r.spell.key,S.RowName(r)} end end
+  local families={}; local seen={}; for _,r in ipairs(rows) do if r.standard and not seen[r.spell.key] then seen[r.spell.key]=r; families[#families+1]={r.spell.key,S.RowName(r)} end end
   if #families==0 then return note(p,y,w,'No eligible paid spells for breakpoint analysis.',C.warn) end
   if not seen[self.breakFamily] then self.breakFamily=families[1][1] end
   local x=0; for _,a in ipairs(families) do local bw=math.min(w,math.max(122,#a[2]*7+16)); if x+bw>w then x=0; y=y+30 end; local key=a[1]; W.Button(p,x,y,bw,25,a[2],function() U.breakFamily=key; refresh() end,self.breakFamily==key); x=x+bw+6 end; y=y+34
   local key=c.class..':'..S.db.view..':breakpoints:'..self.breakFamily
+  local representative=seen[self.breakFamily]; local targets=representative.holyBinding and 2 or 1
   local cached=self.breakpointCache
   if not cached or cached.key~=key then
-    local family,breaks,limit=S.Breakpoints(c,self.breakFamily)
+    local family,breaks,limit=S.Breakpoints(c,self.breakFamily,nil,targets)
     cached={key=key,family=family,breaks=breaks,limit=limit}; self.breakpointCache=cached
   end
   local family,breaks,limit=cached.family,cached.breaks,cached.limit
   if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
   local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
   local cx=S.Copy(c)
-  local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,1,false).hpm or 0 end
+  local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,targets,false).hpm or 0 end
+  local function rankName(s) return S.RowName({spell=s,name=s.name,holyBinding=representative.holyBinding})..' R'..s.rank end
   for _,v in ipairs(family) do maxY=math.max(maxY,value(v.s,limit)) end; maxY=math.ceil(maxY*1.1)
   local plot=self:Plot(p,key,gx,gy,gw,gh,limit,maxY,0,1)
   for i,v in ipairs(family) do
@@ -313,7 +315,7 @@ function U:Analysis(c,w)
     end
     local hpm=value(v.s,c.power)
     if plot:Contains(c.power,hpm) then
-      local px,py=plot:Point(c.power,hpm); W.Dot(p,px,py,7,color,S.SpellRank(v.s)..' HPM '..F(hpm,3))
+      local px,py=plot:Point(c.power,hpm); W.Dot(p,px,py,7,color,rankName(v.s)..' HPM '..F(hpm,3))
     end
   end
   if c.power>=plot.xmin and c.power<=plot.xmax then
@@ -321,9 +323,9 @@ function U:Analysis(c,w)
   end
   text(p,0,top,w,16,'HPM',C.muted,10); y=gy+gh+30
   text(p,0,y,w,20,T('Current healing power: %s  |  Healing power on X-axis; HPM on Y-axis',F(c.power)),C.muted,11,'CENTER'); y=y+26
-  for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,S.SpellRank(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
-  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.DisplaySpellName(b.spell.id,b.spell.name),b.spell.rank),C.accent,12); y=y+24 end
-  return note(p,y,w,'Calculated using one target / full duration and the active character model. Curves use the same available client costs or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.')
+  for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,rankName(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
+  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.RowName({spell=b.spell,name=b.spell.name,holyBinding=representative.holyBinding}),b.spell.rank),C.accent,12); y=y+24 end
+  return note(p,y,w,representative.holyBinding and 'Calculated for both injured targets (primary target and priest). Curves use the same client or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.' or 'Calculated using one target / full duration and the active character model. Curves use the same available client costs or modeled costs as the spell table. Very narrow transitions may be missed by numerical sampling.')
 end
 -- A single score scale represents absolute improvement, not a row-normalized percentage.
 local function compactNumber(v,digits)
@@ -502,7 +504,7 @@ function U:Details(r,c)
     local height=24; if left.label.GetStringHeight then height=math.max(height,math.ceil(left.label:GetStringHeight())+4,math.ceil(right.label:GetStringHeight())+4) end
     left:SetHeight(height); right:SetHeight(height); y=y+height+1
   end
-  line('Availability',r.eligible and 'Learned / available' or 'Hypothetical',r.eligible and C.accent or C.warn); line('Effect type',r.spell.kind); line('Spell ID / learned at level',r.spell.id..' / '..r.spell.level)
+  line('Availability',r.eligible and 'Learned / available' or 'Hypothetical',r.eligible and C.accent or C.warn); line('Effect type',r.holyBinding and 'Multi-target' or r.spell.kind); line('Spell ID / learned at level',r.spell.id..' / '..r.spell.level)
   local mismatch=S.ModelMismatch(r,c)
   if mismatch then
     local warning={L('Warning: Normal spell model differs from client data.')}
@@ -510,7 +512,7 @@ function U:Details(r,c)
     if mismatch.cast then warning[#warning+1]=T('Cast time: model %s s, client %s s.',F(mismatch.cast.model,3),F(mismatch.cast.client,3)) end
     y=note(p,y+4,w,table.concat(warning,'\n'),C.warn)
   end
-  y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.binding>0 then line('Holy Binding self-healing',F(r.binding,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
+  y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.holyBinding then line('Primary target healing',F(r.perTarget,2)); line('Holy Binding self-healing',F(r.binding,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
   if r.sourceSpell then line('Required existing HoT',S.RowVariant(r)) end
   if r.directHeal~=nil then line('Expected direct healing',F(r.directHeal,2)); line('Expected periodic healing',F(r.periodicHeal,2)); if r.bloomHeal>0 then line('Bloom on natural expiry',F(r.bloomHeal,2)) end end
   if r.firstTick and r.lastTick and math.abs(r.firstTick-r.lastTick)>.01 then line('First / last tick (per target)',F(r.firstTick,2)..' / '..F(r.lastTick,2)) end

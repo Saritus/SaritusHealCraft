@@ -33,7 +33,8 @@ c.talents={healing=3,improved=3,fury=5}; r=S.Calculate(g,c); near(r.amount,(1960
 c.talents.litany=2; local cond=S.Calculate(g,c,1,true); near(cond.refund,71); near(cond.net,532)
 c.talents.inner=1; cond=S.Calculate(g,c,1,true); ok(cond.cost==0 and cond.hpm==nil and not cond.standard)
 c.talents={renew=3}; r=S.Calculate(spell('renew',10),c); near(r.amount,1330*1.15*1.1); near(r.tick,r.amount/5); near(r.delivery,r.amount/15); near(r.hps,r.amount/1.5)
-c.talents={binding=1}; r=S.Calculate(spell('flash',7),c); near(r.binding,r.heal/3); near(r.amount,r.heal)
+c.talents={binding=1}; r=S.Calculate(spell('flash',7),c); near(r.binding,0); near(r.amount,r.heal); ok(r.targets==1 and not r.holyBinding)
+local bound=S.Calculate(spell('flash',7),c,2); near(bound.binding,r.heal*.5); near(bound.amount,r.amount*1.5); ok(bound.targets==2 and bound.holyBinding); near(bound.cost,r.cost)
 c.talents={aegis=3}; r=S.Calculate(g,c); near(r.aegis,math.min(1200,(1960+500*3/3.5)*1.5*.15)*.2); near(r.amount,r.heal+r.absorption)
 c.talents={shield=3,soul=1,mental=3}; r=S.Calculate(spell('shield',10),c); near(r.absorption,(928+50)*1.2); near(r.heal,0); near(r.cost,382); near(r.cooldown,0)
 c.talents={penance=1,mending=1,nova=1}; r=S.Calculate(spell('penance',4),c); near(r.amount,(425+500*.19)*1.1*3); near(r.cast,2); near(r.tick,r.amount/3)
@@ -1027,5 +1028,172 @@ local warning,texts=detailsText(D.Calculate(sm,dc,1,false,rj),dc)
 ok(warning and texts[swipe.effectNote],'specific mechanics retained')
 S.UI.details:Hide()
 S.db.language=previousLanguage
+end)()
+;(function()
+-- Replay the level-60 Holy Priest export from Forever build 71619.
+-- The old combined Flash Heal amount must remain the two-recipient potential,
+-- while the ordinary row competes using primary healing alone.
+local context={class='PRIEST',classData=S.Priest,level=60,race='Scourge',power=451,
+  crit=7.7895998954773,haste=14.999992370605,spirit=300,intellect=297,mana=5551,
+  regen=252.75499343872,castingRegen=143.37999343872,known={},api={},
+  talents={twin=5,mentalStrength=5,mental=2,shield=3,meditation=3,inner=1,soul=1,
+    renew=3,holycrit=2,fury=5,improved=3,binding=1,litany=1,guidance=5,healing=3,mending=1,redemption=1},
+  manaProc=10,cooldownReduction=0,disciplineTuning=true,setEffects={},warnings={},
+  settings=S.Copy(S.defaults),conditions={hope=true,litany=true},useAPICost=true,useAPITiming=true}
+local apiByFamily={
+  lesser={{25,1.304},{38,1.739},{64,2.174}}, heal={{132,2.174},{174,2.174},{217,2.174},{259,2.174}},
+  greater={{314,2.174},{387,2.174},{463,2.174},{557,2.174}},
+  flash={{125,1.304},{155,1.304},{185,1.304},{215,1.304},{265,1.304},{315,1.304},{380,1.304}},
+  renew={{28,0},{60,0},{98,0},{130,0},{158,0},{191,0},{232,0},{284,0},{339,0}},
+  prayer={{410,2.609},{560,2.609},{770,2.609},{1030,2.609}},
+  mending={{166,0},{241,0},{308,0}},
+  shield={{17,0},{30,0},{48,0},{65,0},{78,0},{93,0},{112,0},{132,0},{158,0},{186,0}}
+}
+for _,s in ipairs(S.Priest.spells) do
+  local a=apiByFamily[s.key] and apiByFamily[s.key][s.rank]
+  context.known[s.id]=a~=nil or s.key=='sacrifice'
+  if a then context.api[s.id]={cost=a[1],cast=a[2]} end
+end
+local solo=S.Rows(context,'single'); local multi=S.Rows(context,'multi')
+local function flashRows(rows)
+  local found={}
+  for _,row in ipairs(rows) do if row.spell.key=='flash' then
+    ok(not found[row.rank],'one Flash Heal variant per rank in each view')
+    found[row.rank]=row
+  end end
+  return found
+end
+local a,b=flashRows(solo),flashRows(multi)
+ok(#a==7 and #b==7,'all Flash Heal ranks appear in their respective views')
+local combined={381.13,495.41,704.53,927.36,1227.90,1466.19,1770.30}
+for i=1,7 do
+  local first,second=a[i],b[i]
+  ok(first.targets==1 and first.category=='direct' and not first.holyBinding)
+  ok(second.targets==2 and second.category=='multi' and second.holyBinding)
+  ok(first.id~=second.id and first.spell.id==second.spell.id and first.standard and second.standard)
+  near(first.binding,0); near(second.binding,first.heal*.5); near(second.heal,first.heal*1.5)
+  near(second.perTarget,first.heal); near(first.normal,second.normal)
+  near(first.cost,second.cost); near(first.net,second.net); near(first.cast,second.cast)
+  near(first.proc,10); near(second.proc,10); near(first.casts,second.casts)
+  near(first.mps,second.mps); near(second.hps,1.5*first.hps); near(second.hpm,1.5*first.hpm)
+  ok(math.abs(second.heal-combined[i])<=.0051,'original exported potential')
+end
+ok(S.Fmt(a[7].heal,2)=='1180.20' and S.Fmt(b[7].heal,2)=='1770.30')
+ok(S.Fmt(a[7].hpm,2)=='3.19' and S.Fmt(b[7].hpm,2)=='4.78')
+near(a[7].net,370)
+local greater=S.Calculate(spell('greater',4),context)
+ok(S.Fmt(greater.heal,2)=='2495.48' and S.Fmt(greater.hpm,2)=='4.56','Greater Heal unchanged')
+local h,m=S.Leaders(solo,'direct'); ok(h.spell.key=='greater' and h.rank==4,'primary-only HPS leader')
+for _,f in ipairs({S.Frontier(solo)}) do for _,row in ipairs(f) do ok(not row.holyBinding,'no extra self-heal on single-target frontier') end end
+local function highestFlash(rows,hide)
+  local flash=flashRows(S.Filter(rows,{highest=true,hideUnlearned=hide,search='Flash Heal'}))
+  local count=0; local only; for _,row in pairs(flash) do count=count+1;only=row end
+  ok(count==1,'one highest flash rank'); return only
+end
+ok(highestFlash(solo,true).rank==7 and highestFlash(multi,true).rank==7)
+context.known[10917]=false
+ok(highestFlash(S.Rows(context,'single'),true).rank==6 and highestFlash(S.Rows(context,'multi'),true).rank==6)
+ok(highestFlash(S.Rows(context,'multi'),false).rank==7 and not highestFlash(S.Rows(context,'multi'),false).eligible)
+context.known[10917]=true
+-- Both rows use the same underlying client cost and activated refunds.
+context.settings.conditional=true
+for _,view in ipairs({'single','multi'}) do
+  local found=0
+  for _,row in ipairs(S.Rows(context,view)) do if row.spell.id==10917 and row.condition then
+    found=found+1; near(row.refund,19); near(row.net,351); ok(not row.standard)
+    near(row.heal,view=='single' and a[7].heal or b[7].heal)
+  end end
+  ok(found==1,'conditional Litany row in each view')
+end
+context.settings.conditional=false
+-- Without Holy Binding, no extra Flash Heal variant can appear.
+local noTalent=S.Copy(context); noTalent.classData=S.Priest; noTalent.talents.binding=0
+ok(next(flashRows(S.Rows(noTalent,'multi')))==nil)
+near(S.Calculate(spell('flash',7),noTalent).heal,a[7].heal)
+ok(S.Calculate(spell('flash',7),noTalent,2).targets==1)
+local f0=S.Breakpoints(noTalent,'flash',1000,2); ok(#f0==0,'no two-target breakpoint without talent')
+-- Other spells and Aegis modeling are not altered by the new split.
+local aegisContext=S.Copy(context); aegisContext.talents.aegis=3
+local x,y=S.Calculate(spell('flash',7),aegisContext,1),S.Calculate(spell('flash',7),aegisContext,2)
+near(x.aegis,y.aegis); near(y.amount,x.amount+y.binding); near(x.cost,y.cost)
+-- Efficiency breakpoints use precisely the selected target scenario.
+local fa,ba=S.Breakpoints(context,'flash',1000,1)
+local fb,bb=S.Breakpoints(context,'flash',1000,2)
+ok(#fa==7 and #fb==7 and #ba==#bb)
+for i=1,7 do
+  ok(fa[i].targets==1 and fb[i].targets==2 and fb[i].holyBinding)
+  near(fb[i].a,fa[i].a*1.5); near(fb[i].b,fa[i].b*1.5)
+end
+for i=1,#ba do ok(ba[i].spell.id==bb[i].spell.id); near(ba[i].power,bb[i].power) end
+-- Marginal impacts use each scenario's amount, while the mana/time cost
+-- and common reference remain identical regardless of view.
+for _,metric in ipairs({'amount','hps','hpm','total','endurance'}) do
+  local sa,ra=S.StatWeights(context,metric,300,'single')
+  local sb,rb=S.StatWeights(context,metric,300,'multi')
+  local wa,wb=flashRows(sa)[7],flashRows(sb)[7]
+  near(ra,rb); ok(wa and wb and wa.id~=wb.id)
+  if S.Number(wa.weightBaseline) then near(wb.weightBaseline,wa.weightBaseline*(metric=='endurance' and 1 or 1.5)) end
+  for _,def in ipairs(S.weightStats) do
+    local xa,xb=wa.weights[def[1]],wb.weights[def[1]]
+    if S.Number(xa.gain) then near(xb.gain,xa.gain*(metric=='endurance' and 1 or 1.5)); near(xb.score,xa.score*(metric=='endurance' and 1 or 1.5)) else ok(xb.gain==nil) end
+  end
+end
+-- Names, diagnostic exports and rendered UI consistently distinguish the cases.
+local restoreLanguage,restoreContext,restoreDB=S.db.language,S.Context,S.db
+local restoreSearch,restoreTab,restoreFamily,restoreCategory=S.UI.search,S.UI.tab,S.UI.breakFamily,S.UI.category
+if not S.UI.frame:IsShown() then S.UI.frame:Show() end
+S.db=S.Copy(S.defaults); context.settings=S.db; S.Context=function() return context end
+S.db.highest=true; S.db.hideUnlearned=true; S.db.spellColors=true; S.db.weightMetric='hpm'
+S.UI.search=''; S.UI.category=nil
+for _,lang in ipairs({'enUS','deDE'}) do
+  S.db.language=lang
+  local baseName=lang=='enUS' and 'Flash Heal' or 'Blitzheilung'
+  local selfName=baseName..(lang=='enUS' and ' [+self]' or ' [+selbst]')
+  ok(S.RowName(a[7])==baseName and S.RowName(b[7])==selfName)
+  local export=S.ExportSpells(context,{a[7],b[7]})
+  ok(export:find(baseName..'\t7\t1\ttrue\t1180.20',1,true) and export:find(selfName..'\t7\t2\ttrue\t1770.30',1,true))
+  ok(export:find('\t1180.20\t0.00\n',1,true) and export:find('\t1180.20\t590.10',1,true),'separate export primary and self amounts')
+  for _,view in ipairs({'single','multi'}) do
+    S.db.view=view; S.UI.tab='Spells'; S.UI:Render(true)
+    local expectedName=view=='single' and baseName or selfName
+    local expectedRow=view=='single' and a[7] or b[7]
+    local numFlash=0
+    for _,widget in ipairs(S.UI.pool.items.row or {}) do if widget:IsShown() and widget.cells[1]:GetText():find(baseName,1,true) then
+      numFlash=numFlash+1
+      ok(widget.cells[1]:GetText()==expectedName and widget.cells[2]:GetText()=='7','table correctly labeled')
+      ok(widget.cells[3]:GetText()==S.DisplayFmt(expectedRow.amount) and widget.cells[7]:GetText()==S.DisplayFmt(expectedRow.hpm,2),'table correct scenario values')
+      widget.scripts.OnClick()
+      ok(S.UI.details.title:GetText()==expectedName..' R7','details title identifies scenario')
+      local texts=visibleText(S.UI.details.pool,'text')
+      ok((texts[S.L('Holy Binding self-healing')]~=nil)==(view=='multi'),'details self-healing only in multi-target')
+      ok((texts[S.L('Primary target healing')]~=nil)==(view=='multi'))
+      ok(texts[S.L(expectedRow.effectNote)],'localized mechanic note')
+      S.UI.details:Hide()
+    end end
+    ok(numFlash==1,'one visible highest Flash Heal rank')
+    S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
+    local found=false
+    for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() and dot.hoverText==expectedName..' R7' then
+      found=true; dot.scripts.OnClick(dot); ok(S.UI.details.title:GetText()==expectedName..' R7'); S.UI.details:Hide()
+    end end
+    ok(found and visibleText(S.UI.pool,'text')[expectedName],'scatter plot and legend distinguish scenarios')
+    S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
+    ok(visibleText(S.UI.pool,'button')[expectedName],'breakpoint family selection')
+    local labels=visibleText(S.UI.pool,'text')
+    ok(labels[expectedName..' R7'] and labels[S.DisplayFmt(expectedRow.hpm,3)..' HPM'],'breakpoint curve labels match scenario')
+    ok(S.UI.breakpointCache.family[7].targets==expectedRow.targets,'correct breakpoint scenario')
+    S.db.graph='weights'; S.db.weightTargets=view=='single' and 0 or 2; S.UI:Render(true)
+    local cells=visibleText(S.UI.pool,'weightcell'); ok(cells[expectedName..' R7'],'stat weight name/target filter')
+    cells[expectedName..' R7'].scripts.OnClick(); ok(S.UI.details.title:GetText()==expectedName..' R7'); S.UI.details:Hide()
+    if view=='multi' then
+      S.db.weightTargets=3; S.UI:Render(true)
+      ok(not visibleText(S.UI.pool,'weightcell')[expectedName..' R7'],'no binding on 3-target filter')
+    end
+  end
+end
+S.db.language='enUS'; context.talents.binding=0; S.db.view='multi'; S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
+ok(S.UI.breakFamily~='flash' and not visibleText(S.UI.pool,'button')['Flash Heal [+self]'],'family disappears when talent removed')
+S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.db.language=restoreLanguage
+S.UI.search,S.UI.tab,S.UI.breakFamily,S.UI.category=restoreSearch,restoreTab,restoreFamily,restoreCategory
 end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

@@ -1,0 +1,44 @@
+name: Test SaritusHealCraft
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Lua ${{ matrix.lua }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: ['5.1', '5.3']
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Lua
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua${{ matrix.lua }}
+          lua${{ matrix.lua }} -v
+
+      - name: Validate addon metadata and localization
+        run: python3 Tests/check_source.py
+
+      - name: Check Lua syntax
+        shell: bash
+        run: |
+          find . -type d \( -name .git -o -name .release \) -prune -o -type f -name '*.lua' -print0 |
+            xargs -0 -r -n1 luac${{ matrix.lua }} -p
+
+      - name: Run complete regression suite
+        run: lua${{ matrix.lua }} Tests/run.lua

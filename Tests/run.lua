@@ -2,7 +2,19 @@
 unpack=unpack or table.unpack
 local S={}; local n=0
 local function load(p) assert(loadfile(p))('SaritusHealCraft',S) end
-for _,p in ipairs({'Core/Init.lua','Core/Locale.lua','Core/Locale_deDE.lua','Classes/Priest/Data.lua','Classes/Shaman/Data.lua','Classes/Shaman/Mechanics.lua','Classes/Druid/Data.lua','Classes/Druid/Mechanics.lua','Engine/Calculator.lua','Engine/Analysis.lua','Core/Character.lua','Engine/StatWeights.lua'}) do load(p) end
+-- Use the actual addon manifest, not a second hand-maintained load list.
+-- The later phase is loaded after the mock frame API has been installed.
+local function loadToc(uiPhase)
+  local isUI=false
+  for line in io.lines('SaritusHealCraft.toc') do
+    local path=line:gsub('^\\239\\187\\191',''):match('^%s*(.-)%s*$'):gsub('\\','/')
+    if path~='' and path:sub(1,1)~='#' then
+      if path=='UI/Widgets.lua' then isUI=true end
+      if isUI==uiPhase then load(path) end
+    end
+  end
+end
+loadToc(false)
 local function ok(v,msg) n=n+1; assert(v,msg or 'assertion failed') end
 local function near(a,b,msg) ok(math.abs(a-b)<.00001,(msg or 'value')..': '..tostring(a)..' ~= '..tostring(b)) end
 local function spell(key,r) for _,s in ipairs(S.Priest.spells) do if s.key==key and s.rank==r then return s end end error('missing spell') end
@@ -168,7 +180,7 @@ function methods:Hide() local old=self.shown; self.shown=false; if old and self.
 function CreateFrame(_,_,p) return frame(p) end
 UIParent=frame(); GameFontHighlightSmall=frame(); ChatFontNormal=frame(); GameTooltip=frame(); UISpecialFrames={}; tinsert=table.insert
 SlashCmdList={}; function IsLoggedIn() return false end
-load('UI/Widgets.lua'); load('UI/Main.lua'); load('Core/Events.lua'); local ev=frames[#frames]; ev.scripts.OnEvent(ev,'ADDON_LOADED','SaritusHealCraft')
+loadToc(true); local ev=frames[#frames]; ev.scripts.OnEvent(ev,'ADDON_LOADED','SaritusHealCraft')
 local sortButton=S.W.NewButton(UIParent); S.W.SortIndicator(sortButton,true); ok(sortButton.sortBars[1]:IsShown() and sortButton.sortBars[1]:GetWidth()==8); S.W.SortIndicator(sortButton,false); ok(sortButton.sortBars[1]:GetWidth()==2); S.W.ButtonState(sortButton,'Other',function() end,false); ok(not sortButton.sortBars[1]:IsShown())
 S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'render '..tab) end
 -- UI cleanup: filters remain on Spells, exports are consolidated, hover is name-only.

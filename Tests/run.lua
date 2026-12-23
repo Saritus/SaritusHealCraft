@@ -361,12 +361,47 @@ for _,r in ipairs(S.Rows(priestContext,'single')) do
   end
 end
 ok(unique.greater and unique.renew and unique.greater~=unique.renew,'greater heal and renew have different colors')
+-- Different RGB values alone are insufficient: check dark-background contrast
+-- and a perceptual separation floor for the common healing spell families.
+local function linear(v) return v<=.04045 and v/12.92 or ((v+.055)/1.055)^2.4 end
+local function luminance(c) return .2126*linear(c[1])+.7152*linear(c[2])+.0722*linear(c[3]) end
+local function oklab(c)
+  local r,g,b=linear(c[1]),linear(c[2]),linear(c[3])
+  local l=(.4122214708*r+.5363325363*g+.0514459929*b)^(1/3)
+  local m=(.2119034982*r+.6806995451*g+.1073969566*b)^(1/3)
+  local s=(.0883024619*r+.2817188376*g+.6299787005*b)^(1/3)
+  return .2104542553*l+.793617785*m-.0040720468*s,
+    1.9779984951*l-2.428592205*m+.4505937099*s,
+    .0259040371*l+.7827717662*m-.808675766*s
+end
+local function separation(a,b)
+  local l1,a1,b1=oklab(a); local l2,a2,b2=oklab(b)
+  return math.sqrt((l1-l2)^2+(a1-a2)^2+(b1-b2)^2)
+end
+local commonFamilies={
+  PRIEST={'lesser','heal','greater','flash','renew','prayer','nova','penance','mending','shield'},
+  SHAMAN={'hw','lhw','chain','riptide','stream','spring','tide','water'},
+  DRUID={'ht','rejuv','regrowth','tranq','wildgrowth','swiftmend','innervate'},
+}
 for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   local families,colors={},{}
   for _,spell in ipairs(S.classes[class].spells) do
     local color=S.UI:SpellColor(class,spell); ok(color~=S.W.color.accent,'explicit palette for '..class..' '..spell.key)
     if families[spell.key] then colorEquals(color,families[spell.key])
-    else local key=table.concat(color,','); ok(not colors[key],'distinct predefined family colors'); colors[key]=true; families[spell.key]=color end
+    else
+      local key=table.concat(color,','); ok(not colors[key],'distinct predefined family colors'); colors[key]=true; families[spell.key]=color
+      ok((luminance(color)+.05)/(luminance(S.W.color.bg)+.05)>=4.5,'chart point contrast: '..class..' '..spell.key)
+    end
+  end
+  for i,key in ipairs(commonFamilies[class]) do
+    for j=i+1,#commonFamilies[class] do
+      local other=commonFamilies[class][j]
+      ok(separation(families[key],families[other])>=.10,'chart color separation: '..class..' '..key..' / '..other)
+    end
+  end
+  if class=='PRIEST' then
+    ok(separation(families.heal,families.flash)>=.25,'Heal and Flash Heal must be readily distinguishable')
+    ok(separation(families.prayer,families.shield)>=.13,'Prayer of Healing and Shield must be readily distinguishable')
   end
 end
 S.db.spellColors=false; S.UI:Render()

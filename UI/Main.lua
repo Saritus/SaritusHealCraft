@@ -216,24 +216,28 @@ function U:Plot(p,key,gx,gy,gw,gh,maxX,maxY,xDecimals,yDecimals)
   return plot
 end
 -- Colors are presentation only: a spell family retains its color across ranks,
--- target counts, filters, zoom, and localization. Bright colors suit the dark UI.
+-- target counts, filters, zoom, and localization. Contrasting hues and lightness
+-- keep small chart points legible on the dark UI without changing its teal accent.
+local function swatch(hex)
+  return {tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255,1}
+end
 local spellPalette={
   PRIEST={
-    lesser={.73,.80,.92,1}, heal={.96,.83,.50,1}, greater={1,.61,.20,1},
-    flash={1,.96,.42,1}, renew={.43,.88,.40,1}, prayer={.61,.71,1,1},
-    nova={1,.43,.65,1}, penance={.68,.46,.96,1}, mending={.38,.85,.85,1},
-    shield={.43,.65,.98,1}, binding={.92,.54,.87,1},
-    desperate={.96,.37,.31,1}, grace={.96,.89,.73,1}, contingency={.56,.75,.49,1}, sacrifice={.65,.43,.68,1},
+    lesser=swatch("D6DCE5"), heal=swatch("C96DB3"), greater=swatch("E89851"),
+    flash=swatch("F5DF7D"), renew=swatch("89CB70"), prayer=swatch("C3B3ED"),
+    nova=swatch("E66F69"), penance=swatch("9475DB"), mending=swatch("5ECFE3"),
+    shield=swatch("5C99DF"), binding=swatch("E7B7D2"),
+    desperate=swatch("F1C4A0"), grace=swatch("E8E9BB"), contingency=swatch("B0A35E"), sacrifice=swatch("9D91A8"),
   },
   SHAMAN={
-    hw={.29,.70,1,1}, lhw={.72,.91,1,1}, chain={.39,.89,.42,1},
-    riptide={.24,.88,.79,1}, stream={1,.70,.34,1}, spring={.43,.67,.95,1},
-    tide={.58,.81,1,1}, water={.80,.90,.98,1},
+    hw=swatch("5C99DF"), lhw=swatch("F5DF7D"), chain=swatch("C3B3ED"),
+    riptide=swatch("5ECFE3"), stream=swatch("89CB70"), spring=swatch("E89851"),
+    tide=swatch("C96DB3"), water=swatch("D6DCE5"),
   },
   DRUID={
-    ht={1,.78,.39,1}, rejuv={.85,.49,.95,1}, regrowth={.39,.87,.40,1},
-    tranq={.40,.75,1,1}, wildgrowth={.44,.88,.78,1}, swiftmend={1,.51,.37,1},
-    innervate={.60,.70,.98,1},
+    ht=swatch("F5DF7D"), rejuv=swatch("C3B3ED"), regrowth=swatch("89CB70"),
+    tranq=swatch("5C99DF"), wildgrowth=swatch("5ECFE3"), swiftmend=swatch("E66F69"),
+    innervate=swatch("D6DCE5"),
   },
 }
 function U:SpellColor(class,spell) return (spellPalette[class] or {})[spell.key] or C.accent end

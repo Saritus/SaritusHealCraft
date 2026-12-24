@@ -539,4 +539,13 @@ S.translations.deDE={
   ["Weight Spirit"]="Willensk.",
   ["Weight Crit"]="Kritwert",
   ["Weight Haste"]="Tempowert",
+  ["Combined"]="Kombiniert",
+  ["Squares = one recipient. Circles = multiple recipients. Each point represents one cast."]="Quadrate stehen für ein Ziel, Kreise für mehrere Ziele. Jeder Punkt entspricht einer Zauberanwendung.",
+  ["Clear comparison"]="Vergleich beenden",
+  ["Pin comparison"]="Zum Vergleich merken",
+  ["Pinned"]="Gemerkt",
+  ["Select another spell or target count to compare."]="Wähle zum Vergleich einen anderen Zauber oder eine andere Zielanzahl.",
+  ["Each line shows the best HPM at each healing power. Gold marks the pinned spell."]="Jede Linie zeigt für jeden Heilkraftwert den höchsten HPM-Wert. Die goldene Linie gehört zum gemerkten Zauber.",
+  ["Pinned rank transitions"]="Rangwechsel des gemerkten Zaubers",
+  ["Both scenarios assume full duration. Very narrow rank transitions may be missed."]="Beide Varianten setzen die volle Wirkungsdauer voraus. Sehr kurze Bereiche mit einem anderen optimalen Rang können unentdeckt bleiben.",
 }

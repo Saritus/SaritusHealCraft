@@ -1437,6 +1437,66 @@ for _,case in ipairs({{'SHAMAN','chain',3},{'DRUID','wildgrowth',3},{'DRUID','tr
   local solo=find(S.Rows(context,'single'),case[2],case[3],1)
   ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(solo.hpm,3)..' HPM'],'native single-target curve uses correct HPM')
 end
+-- Combined must preserve every scenario exactly once and use a shared scale.
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+  local context=setup(class)
+  if class=='PRIEST' then context.setEffects.oracleSelf=.02 end
+  context.settings.conditional=true
+  local separate=rowsByClass(context)
+  local merged=S.Rows(context,'combined')
+  local byID={}
+  for _,row in ipairs(merged) do
+    ok(not byID[row.id],'duplicate combined scenario'); byID[row.id]=row
+  end
+  ok(#merged==#separate.single+#separate.multi)
+  for _,set in ipairs({separate.single,separate.multi}) do for _,row in ipairs(set) do
+    local actual=byID[row.id]; ok(actual and actual.targets==row.targets)
+    near(actual.amount,row.amount)
+  end end
+  local weights,reference,scale=S.StatWeights(context,'hps',300,'combined')
+  local count,maximum=0,0
+  for _,view in ipairs({'single','multi'}) do
+    local list,ref,peak=S.StatWeights(context,'hps',300,view)
+    near(ref,reference); maximum=math.max(maximum,peak)
+    for _,row in ipairs(list) do
+      count=count+1; local both=weights[count]
+      ok(both.id==row.id); near(both.weights.power.score,row.weights.power.score)
+    end
+  end
+  ok(#weights==count); near(scale,maximum)
+end
+for _,lang in ipairs({'enUS','deDE'}) do
+  local context=setup('SHAMAN')
+  S.db=S.Copy(S.defaults); S.db.language=lang; S.db.weightTargets=2
+  S.Context=function() return context end; context.settings=S.db
+  S.UI.tab='Spells'; S.UI.category=nil; S.UI.breakScenario={}; S.UI.breakFamily='chain'
+  S.UI:Render(true)
+  local function click(name)
+    local button=visibleText(S.UI.pool,'button')[S.L(name)]
+    ok(button,'missing button '..name); button.scripts.OnClick()
+  end
+  click('Combined'); ok(S.db.view=='combined')
+  S.UI.tab='Analysis'; S.UI:Render(true)
+  local square,circle=false,false
+  for _,dot in ipairs(S.UI.pool.items.dot) do if dot:IsShown() then
+    if dot.tex:IsShown() then square=true
+    elseif dot.strips and dot.strips[1]:IsShown() then circle=true end
+  end end
+  ok(square and circle,'distinct markers for combined plot')
+  click('Efficiency breakpoints'); click('×1'); click('Pin comparison'); click('×3')
+  local cache=S.UI.breakpointCache
+  ok(cache.family[1].targets==3 and cache.pinFamily[1].targets==1)
+  S.UI:Render(false,true); ok(S.UI.breakpointCache==cache)
+  click('Healing Wave'); cache=S.UI.breakpointCache
+  ok(cache.family[1].s.key=='hw' and cache.pinFamily[1].s.key=='chain')
+  click('Clear comparison'); ok(not S.UI.breakpointCache.pinFamily)
+  click('Stat Weights'); click('1'); ok(S.db.combinedTargets==1 and S.db.weightTargets==2)
+  click('Multi-target'); ok(S.db.weightTargets==2)
+  click('HPS vs HPM'); click('Single target')
+  for _,dot in ipairs(S.UI.pool.items.dot) do if dot:IsShown() then
+    ok(dot.tex:IsShown() and (not dot.strips or not dot.strips[1]:IsShown()),'pooled square restored')
+  end end
+end
 S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.UI.tab=restoreTab; S.UI.breakFamily=restoreFamily; S.UI.search=restoreSearch
 end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

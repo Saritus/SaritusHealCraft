@@ -80,7 +80,10 @@ end
 function U:ViewControls(w,y)
   local p=self.pool
   W.Button(p,0,y,130,26,'Single target',function() opt('view','single') end,S.db.view=='single'); W.Button(p,136,y,130,26,'Multi-target',function() opt('view','multi') end,S.db.view=='multi')
-  boolBtn(p,274,y,170,'Include buffs','includeBuffs'); boolBtn(p,450,y,200,'Activated conditions','conditional')
+  W.Button(p,272,y,112,26,'Combined',function() opt('view','combined') end,S.db.view=='combined')
+  local x=390
+  if w<x+376 then y=y+32; x=0 end
+  boolBtn(p,x,y,170,'Include buffs','includeBuffs'); boolBtn(p,x+176,y,200,'Activated conditions','conditional')
   return y+34
 end
 local cols={{'Spell','name'},{'Rank','rank'},{'Average heal','amount'},{'Mana cost','net'},{'Cast time','cast'},{'HPS','hps'},{'HPM','hpm'}}
@@ -262,10 +265,21 @@ function U:Analysis(c,w)
   local cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'},{'Bounce','bounce'}} or {{'All',nil},{'Multi','multi'},{'HoT','hot'},{'Channel','channel'}}
   if c.class=='SHAMAN' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Totem','totem'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
   if c.class=='DRUID' then cats=S.db.view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Hybrid','hybrid'},{'Channel','channel'}} or {{'All',nil},{'HoT','hot'},{'Channel','channel'}} end
+  if S.db.view=='combined' then
+    cats={{'All',nil},{'Direct','direct'},{'HoT','hot'}}
+    if c.class=='SHAMAN' then
+      cats[#cats+1]={'Chain','chain'}; cats[#cats+1]={'Totem','totem'}
+    elseif c.class=='DRUID' then
+      cats[#cats+1]={'Hybrid','hybrid'}; cats[#cats+1]={'Channel','channel'}
+    else
+      cats[#cats+1]={'Channel','channel'}; cats[#cats+1]={'Absorb','absorb'}
+      cats[#cats+1]={'Bounce','bounce'}; cats[#cats+1]={'Multi','multi'}
+    end
+  end
   local valid=false; for _,a in ipairs(cats) do if a[2]==self.category then valid=true end end; if not valid then self.category=nil end
   local rows=S.Rows(c,S.db.view); local good={}; for _,r in ipairs(rows) do if r.standard and (self.category and r.category==self.category or not self.category and not r.separate) then good[#good+1]=r end end
   if S.db.graph=='frontier' then
-    local x=0; for _,a in ipairs(cats) do local cat=a[2]; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
+    local x=0; for _,a in ipairs(cats) do local cat=a[2]; if x+95>w then x=0; y=y+30 end; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
     local f,dom=S.Frontier(good,self.category); local h,m,b=S.Leaders(good,self.category)
     if not h then return note(p,y,w,'No eligible paid spells in this category. Try another category.',C.warn) end
     local key=c.class..':'..S.db.view..':frontier:'..(self.category or 'all')
@@ -277,10 +291,13 @@ function U:Analysis(c,w)
       if plot:Contains(r.hpm,r.hps) then
         local a,b=plot:Point(r.hpm,r.hps)
         local color=S.db.spellColors and self:SpellColor(c.class,r.spell) or (dom[r.id] and C.muted or C.accent)
-        W.Dot(p,a,b,dom[r.id] and 6 or 9,color,label(r),function() U:Details(r,c) end)
+        W.Dot(p,a,b,dom[r.id] and 6 or 9,color,label(r),function() U:Details(r,c) end,S.db.view=='combined' and r.targets>1)
       end
     end
     text(p,0,top,w,16,'HPS',C.muted,10); text(p,gx,gy+gh+20,gw,20,'Healing per mana (HPM)',C.muted,11,'CENTER'); y=gy+gh+47
+    if S.db.view=='combined' then
+      y=note(p,y,w,'Squares = one recipient. Circles = multiple recipients. Each point represents one cast.')
+    end
     if S.db.spellColors then
       y=self:SpellLegend(p,w,y,c,good)
       y=note(p,y,w,'Large points and teal line = efficiency frontier; small points = dominated. Hover for spell name; click for details.')
@@ -331,29 +348,70 @@ function U:Analysis(c,w)
   end
   local key=c.class..':'..S.db.view..':breakpoints:'..self.breakFamily..':'..selection
   local targets=representative.targetScenario or representative.targets
+  local pinned
+  if S.db.view=='combined' then
+    local hint=false
+    local pin=self.breakPin
+    local other=pin and pin.class==c.class and scenarios[pin.family]
+    local row=other and other.byKey[pin.selection]
+    if row then
+      W.Button(p,0,y,175,25,'Clear comparison',function() U.breakPin=nil; refresh() end)
+      text(p,184,y,w-184,25,L('Pinned')..': '..S.RowName(row)..' ×'..row.targets,C.accent,12)
+      if pin.family~=self.breakFamily or pin.selection~=selection then
+        pinned=row; key=key..':pin:'..pin.family..':'..pin.selection
+      else
+        hint=true
+      end
+    else
+      self.breakPin=nil
+      W.Button(p,0,y,175,25,'Pin comparison',function()
+        U.breakPin={class=c.class,family=representative.spell.key,selection=selection}; refresh()
+      end)
+    end
+    y=y+32
+    if hint then y=note(p,y,w,'Select another spell or target count to compare.') end
+  end
   local cached=self.breakpointCache
   if not cached or cached.key~=key then
     local family,breaks,limit=S.Breakpoints(c,self.breakFamily,nil,targets)
     cached={key=key,family=family,breaks=breaks,limit=limit}; self.breakpointCache=cached
+    if pinned then
+      cached.pinFamily,cached.pinBreaks=S.Breakpoints(c,pinned.spell.key,limit,pinned.targetScenario or pinned.targets)
+    end
   end
   local family,breaks,limit=cached.family,cached.breaks,cached.limit
   if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
   local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
   local cx=S.Copy(c)
-  local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,targets,false).hpm or 0 end
-  local function rankName(s) return label(S.Calculate(s,c,targets,false)) end
-  for _,v in ipairs(family) do maxY=math.max(maxY,value(v.s,limit)) end; maxY=math.ceil(maxY*1.1)
-  local plot=self:Plot(p,key,gx,gy,gw,gh,limit,maxY,0,1)
-  for i,v in ipairs(family) do
-    local color=palette[(i-1)%#palette+1]; local prevX=plot.xmin; local prevY=value(v.s,prevX)
-    -- Re-sample the visible X range, so zooming shows detail rather than stretched lines.
-    for j=1,48 do
-      local hp=plot.xmin+(plot.xmax-plot.xmin)*j/48; local hpm=value(v.s,hp)
-      plot:Segment(prevX,prevY,hp,hpm,color,1.7); prevX,prevY=hp,hpm
+  local curves=family
+  if pinned then
+    curves={{ranks=family,color=C.accent},{ranks=cached.pinFamily,color={1,.76,.35,1}}}
+  end
+  local function value(v,hp)
+    cx.power=hp
+    if not v.ranks then
+      local r=S.RecalculateRow(v.row,cx)
+      return r.hpm or 0,r
     end
-    local hpm=value(v.s,c.power)
-    if plot:Contains(c.power,hpm) then
-      local px,py=plot:Point(c.power,hpm); W.Dot(p,px,py,7,color,rankName(v.s)..' HPM '..F(hpm,3))
+    local best
+    for _,rank in ipairs(v.ranks) do
+      local r=S.RecalculateRow(rank.row,cx)
+      if r.hpm and (not best or r.hpm>best.hpm) then best=r end
+    end
+    return best and best.hpm or 0,best
+  end
+  for _,v in ipairs(curves) do maxY=math.max(maxY,(value(v,limit))) end
+  maxY=math.ceil(maxY*1.1)
+  local plot=self:Plot(p,key,gx,gy,gw,gh,limit,maxY,0,1)
+  for i,v in ipairs(curves) do
+    local color=v.color or palette[(i-1)%#palette+1]; local prevX=plot.xmin; local prevY=value(v,prevX)
+    for j=1,48 do
+      local hp=plot.xmin+(plot.xmax-plot.xmin)*j/48; local hpm=value(v,hp)
+      plot:Segment(prevX,prevY,hp,hpm,color,pinned and 2.5 or 1.7); prevX,prevY=hp,hpm
+    end
+    local hpm,row=value(v,c.power)
+    if row and plot:Contains(c.power,hpm) then
+      local px,py=plot:Point(c.power,hpm); W.Dot(p,px,py,7,color,label(row)..' HPM '..F(hpm,3))
     end
   end
   if c.power>=plot.xmin and c.power<=plot.xmax then
@@ -361,8 +419,26 @@ function U:Analysis(c,w)
   end
   text(p,0,top,w,16,'HPM',C.muted,10); y=gy+gh+30
   text(p,0,y,w,20,T('Current healing power: %s  |  Healing power on X-axis; HPM on Y-axis',F(c.power)),C.muted,11,'CENTER'); y=y+26
-  for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,rankName(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
-  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.RowName(S.Calculate(b.spell,c,targets,false)),b.spell.rank),C.accent,12); y=y+24 end
+  if pinned then y=note(p,y,w,'Each line shows the best HPM at each healing power. Gold marks the pinned spell.') end
+  for i,v in ipairs(curves) do
+    local hpm,row=value(v,c.power)
+    W.Rect(p,0,y+8,10,10,v.color or palette[(i-1)%#palette+1])
+    text(p,18,y,w-120,24,label(row),C.text,12)
+    text(p,w-105,y,105,24,F(hpm,3)..' HPM',C.text,12,'RIGHT'); y=y+24
+  end
+  local function transitions(title,list,scenario)
+    y=section(p,y+8,w,title)
+    for i,b in ipairs(list) do
+      local r=S.Calculate(b.spell,c,scenario,false)
+      local name=S.RowName(r)..(pinned and ' ×'..r.targets or '')
+      text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),name,b.spell.rank),C.accent,12); y=y+24
+    end
+  end
+  transitions('Optimal rank transitions (same spell family)',breaks,targets)
+  if pinned then
+    transitions(L('Pinned rank transitions'),cached.pinBreaks,pinned.targetScenario or pinned.targets)
+    return note(p,y,w,'Both scenarios assume full duration. Very narrow rank transitions may be missed.')
+  end
   return note(p,y,w,T('Calculated for %d healing targets using the selected scenario and full effect duration. Very narrow rank transitions may be missed by numerical sampling.',representative.targets))
 end
 -- A single score scale represents absolute improvement, not a row-normalized percentage.
@@ -404,20 +480,22 @@ function U:Weights(c,w,y)
   W.Edit(p,299,y,w-299,25,self.search,function(v) U.search=v; refresh() end,'Search by spell name or rank; Enter to apply.')
   y=y+32
   local all,ref,maxAbs=S.StatWeights(c,metric,duration,q.view)
-  if q.view=='multi' then
+  if q.view=='multi' or q.view=='combined' then
     local counts={[0]=true}; for _,r in ipairs(all) do counts[r.targets]=true end
-    if not counts[q.weightTargets] then q.weightTargets=0 end
+    local filterKey=q.view=='combined' and 'combinedTargets' or 'weightTargets'
+    if not counts[q[filterKey]] then q[filterKey]=0 end
     text(p,0,y,144,25,'Targets',C.muted)
     local x=148
     for i=0,6 do if counts[i] then
-      local n=i; W.Button(p,x,y,52,25,n==0 and 'All' or tostring(n),function() opt('weightTargets',n) end,q.weightTargets==n); x=x+58
+      local n=i; W.Button(p,x,y,52,25,n==0 and 'All' or tostring(n),function() opt(filterKey,n) end,q[filterKey]==n); x=x+58
     end end
     y=y+32
   end
   local filters={highest=q.highest,hideUnlearned=q.hideUnlearned,search=self.search}
   local rows=S.Filter(all,filters)
-  if q.view=='multi' and q.weightTargets>0 then
-    local selected={}; for _,r in ipairs(rows) do if r.targets==q.weightTargets then selected[#selected+1]=r end end; rows=selected
+  local targetFilter=q.view=='combined' and q.combinedTargets or q.view=='multi' and q.weightTargets or 0
+  if targetFilter>0 then
+    local selected={}; for _,r in ipairs(rows) do if r.targets==targetFilter then selected[#selected+1]=r end end; rows=selected
   end
   S.SortWeights(rows,q.weightSort,q.weightDescending)
   text(p,0,y,w,20,T('Impact Score (bp) per +1 stat | Reference: %s %s',compactNumber(ref,7),L(metric=='total' and 'Total healing' or metric=='amount' and 'Average heal' or metric=='endurance' and 'Seconds' or metric:upper())),C.accent,11)
@@ -514,7 +592,7 @@ function U:Settings(c,w)
   y=section(p,y,w,'Diagnostics and exports')
   text(p,0,y,w,23,T('Client build: %s | Addon: %s | Data: %s',tostring(c.build),L(S.version),S.dataBuild),C.muted,11); y=y+26
   for _,v in ipairs(c.warnings) do y=note(p,y,w,v,C.warn) end
-  W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,230,27,'Copy all spell data',function() local all={}; for _,view in ipairs({'single','multi'}) do for _,r in ipairs(S.Rows(c,view)) do all[#all+1]=r end end; U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
+  W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,230,27,'Copy all spell data',function() local all=S.Rows(c,'combined'); U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
   return y
 end
 function U:Modal(which,title,width,height)

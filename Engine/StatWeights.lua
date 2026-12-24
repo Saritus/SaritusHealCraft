@@ -233,6 +233,10 @@ function S.StatWeights(context,metric,duration,view)
   end end
   if reference<=0 then reference=modelReference end
   reference=S.WeightReference(reference,#learnedGains>0 and learnedGains or modelGains)
+  if view=='combined' then
+    results.combined=results.single
+    for _,row in ipairs(results.multi) do results.combined[#results.combined+1]=row end
+  end
   local result,maxAbs=results[view] or {},0
   for _,row in ipairs(result) do
     for _,def in ipairs(S.weightStats) do

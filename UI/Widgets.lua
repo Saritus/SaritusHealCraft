@@ -167,11 +167,24 @@ function W.ChartArea(pool,x,y,w,h)
   W.Place(f,pool.parent,x,y,w,h)
   return f
 end
-function W.Dot(pool,x,y,size,color,tooltip,click)
+function W.Dot(pool,x,y,size,color,tooltip,click,circle)
   local f=W.Take(pool,'dot'); f.hoverText=tooltip
   -- A slightly larger transparent hit area makes the small chart points easier to hover.
   local hit=math.max(size,12)
   f.tex:ClearAllPoints(); f.tex:SetPoint('CENTER',f,'CENTER'); f.tex:SetSize(size,size); f.tex:SetColorTexture(unpack(color))
+  -- Centered horizontal strips keep circles crisp without relying on fonts or external assets.
+  if circle then f.tex:Hide() else f.tex:Show() end
+  if f.strips then for _,strip in ipairs(f.strips) do strip:Hide() end end
+  if circle then
+    f.strips=f.strips or {}
+    for i=1,size do
+      local dy=i-(size+1)/2
+      local width=math.floor(2*math.sqrt(size*size/4-dy*dy)+.5)
+      local t=f.strips[i] or f:CreateTexture(nil,'ARTWORK'); f.strips[i]=t
+      t:ClearAllPoints(); t:SetPoint('CENTER',f,'CENTER',0,dy)
+      t:SetSize(width,1); t:SetColorTexture(unpack(color)); t:Show()
+    end
+  end
   f:SetFrameLevel(pool.parent:GetFrameLevel()+5); f:EnableMouse(true)
   if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) end
   f:SetScript('OnEnter',function(self) W.ShowDotHover(pool,self) end)

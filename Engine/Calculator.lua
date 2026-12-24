@@ -227,6 +227,11 @@ function S.ModelMismatch(row,c)
   return next(mismatch) and mismatch or nil
 end
 function S.Rows(c,view)
+  if view=='combined' then
+    local rows=S.Rows(c,'single')
+    for _,row in ipairs(S.Rows(c,'multi')) do rows[#rows+1]=row end
+    return rows
+  end
   if c.class=="DRUID" or c.classData==S.Druid then return S.Druid.Rows(c,view) end
   if c.class=="SHAMAN" or c.classData==S.Shaman then return S.Shaman.Rows(c,view) end
   local rows={}; local data=c.classData.spells

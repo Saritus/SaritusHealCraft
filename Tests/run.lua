@@ -212,7 +212,7 @@ buttons['Copy all spell data'].scripts.OnClick(); ok(S.UI.copyFrame:IsShown()); 
 S.UI.tab='Spells'; S.UI:Render(true); buttons=visibleText(S.UI.pool,'button')
 for _,name in ipairs({'Highest ranks','Hide unlearned','Hide dominated','Include buffs','Activated conditions'}) do ok(buttons['[x] '..name] or buttons['[ ] '..name],'local control: '..name) end
 ok(not buttons['[x] Group spells'] and not buttons['[ ] Group spells'],'grouping removed')
-S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
+S.UI.tab='Analysis'; S.db.targetCounts='1'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
 local hoverCount=0; local firstDot
 for _,dot in ipairs(S.UI.pool.items.dot or {}) do
   if dot:IsShown() then
@@ -470,7 +470,7 @@ S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='SHAMAN' and live.cla
 ok(live.talentSeen.naturalGrace and live.talents.naturalGrace==0,'unallocated Natural Grace recognized by spell ID'); S.overrides.stats.power=1000; ctx=S.Context(); near(ctx.detectedStats.power,500); near(ctx.snapshotStats.power,500); near(ctx.power,1000); ok(S.DiagnosticText(ctx):find('stats.power=1000',1,true)); S.overrides.stats.power=nil; ctx=S.Context(); ok(S.DiagnosticText(ctx):find('Active temporary overrides: none',1,true))
 S.overrides.talents.thundering=0; ctx=S.Context(); near(ctx.crit,12); S.overrides.talents.thundering=nil
 S.overrides.stats.intellect=354; ctx=S.Context(); near(ctx.crit,18); near(ctx.power,516.2); S.overrides.stats.intellect=nil
-S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.view=view; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'shaman render '..view..' '..tab) end end
+S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.targetCounts=view=='single' and '1' or '23456'; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'shaman render '..view..' '..tab) end end
 S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='totem'; S.UI:Render(); ok(not S.UI.rendering); S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering); S.UI:Details(S.Calculate(ch,S.Context(),3,false),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(water,S.Context(),1,false),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
 UnitClass,GetSpellCritChance,C_SpellBook.IsSpellKnown,C_Spell.GetSpellPowerCost,C_Spell.GetSpellInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetItemInfo,C_Traits.GetTreeNodes,C_Traits.GetNodeInfo,C_Traits.GetEntryInfo,C_Traits.GetDefinitionInfo=oldUnitClass,oldCrit,oldKnown,oldCosts,oldInfo,oldID,oldLink,oldItem,oldNodes,oldNode,oldEntry,oldDef
 S.overrides.stats.power=999; live=S.Scan(); ok(live.class=='PRIEST' and live.classData==S.Priest and S.overrides.stats.power==nil and S.baseline.class=='PRIEST'); ok(S.Rows(S.Context(),'single')[1].spell.class~='SHAMAN')
@@ -598,7 +598,7 @@ ctx=S.Context(); near(ctx.power,500); near(ctx.crit,20); near(ctx.spirit,200); n
 S.overrides.talents.livingSpirit=0; S.overrides.talents.heart=0; S.overrides.talents.majesty=0
 ctx=S.Context(); near(ctx.spirit,200/1.15); near(ctx.intellect,300/1.1); near(ctx.crit,16+(300/1.1-300)/59.9); near(ctx.power,500+.25*(300/1.1-300)); ok(not ctx.useAPI)
 S.overrides.talents={}; ctx=S.Context(); ok(S.DiagnosticText(ctx):find('Equipped idol: 279250',1,true))
-S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.view=view; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'Druid render '..view..' '..tab) end end
+S.UI:Toggle(); ok(S.UI.frame:IsShown()); for _,view in ipairs({'single','multi'}) do S.db.targetCounts=view=='single' and '1' or '23456'; for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'Druid render '..view..' '..tab) end end
 S.UI.tab='Analysis'; S.db.graph='frontier'; S.UI.category='channel'; S.UI:Render(); ok(not S.UI.rendering); S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
 S.UI:Details(D.Calculate(sm,S.Context(),1,false,rj),S.Context()); ok(S.UI.details:IsShown()); S.UI:Details(S.Calculate(wg,S.Context(),5),S.Context()); ok(S.UI.details:IsShown()); S.UI:Toggle()
 
@@ -781,7 +781,7 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
       near(r.cast,enRows[i].cast,'translation preserves cast time')
       if r.effectNote and r.spell.key~='innervate' then ok(dict[r.effectNote]~=nil,'missing effect note: '..r.effectNote) end
     end
-    S.db.view=view
+    S.db.targetCounts=view=='single' and '1' or '23456'
     for _,tab in ipairs({'Spells','Analysis','Character','Settings'}) do S.UI.tab=tab; S.UI:Render(true); ok(not S.UI.rendering,'German render '..class..' '..view..' '..tab) end
     for _,r in ipairs(deRows) do S.UI:Details(r,german); ok(S.UI.details:IsShown()); S.UI.details:Hide() end
     local export=S.ExportSpells(german,deRows)
@@ -792,14 +792,14 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   S.UI.tab='Character'; S.UI:Render(true); local charTexts=visibleText(S.UI.pool,'text')
   local school=class=='PRIEST' and 'Heilig' or 'Natur'
   ok(charTexts[school..'-Krit (%)'] and not charTexts[school..'-Krit (%) — API / effektiv'],'simplified German crit label')
-  S.UI.tab='Analysis'; S.db.view='single'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
+  S.UI.tab='Analysis'; S.db.targetCounts='1'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
   for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
     dot.scripts.OnEnter(dot); ok(S.UI.pool.dotHover:IsShown(),'German tooltip visible'); dot.scripts.OnLeave(dot); break
   end end
   -- Render the optional family-color legend for all classes, target views and German spell names.
   S.db.spellColors=true
   for _,view in ipairs({'single','multi'}) do
-    S.db.view=view; S.UI.category=nil; S.UI:Render(true)
+    S.db.targetCounts=view=='single' and '1' or '23456'; S.UI.category=nil; S.UI:Render(true)
     local expected={}
     for _,r in ipairs(S.Rows(german,view)) do if r.standard and not r.separate then
       local name=S.RowName(r)..' R'..r.rank..(S.RowVariant(r) and ' ('..S.RowVariant(r)..')' or '')..(r.spell.multi and ' ×'..r.targets or '')
@@ -815,7 +815,7 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
     end end
     ok(count>0,'colored plot for '..class..' '..view)
   end
-  S.db.spellColors=false; S.db.view='single'; S.UI.category=nil
+  S.db.spellColors=false; S.db.targetCounts='1'; S.UI.category=nil
   S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering)
   local bk=S.UI.activeChart.key
   noChartButtons()
@@ -938,8 +938,8 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   C_SpellBook.IsSpellKnown=function() return true end
   S.Scan(); if not S.UI.frame:IsShown() then S.UI:Toggle() end
   S.db.language='enUS'; S.db.graph='weights'; S.db.weightMetric='total'; S.db.weightDuration=300
-  S.db.weightSort='name'; S.db.weightDescending=false; S.db.weightTargets=0
-  S.db.view='single'; S.db.highest=true; S.db.hideUnlearned=false; S.db.conditional=false; S.UI.search=''; S.UI.tab='Analysis'
+  S.db.weightSort='name'; S.db.weightDescending=false
+  S.db.targetCounts='1'; S.db.highest=true; S.db.hideUnlearned=false; S.db.conditional=false; S.UI.search=''; S.UI.tab='Analysis'
   S.UI:Render(true)
   local buttons=visibleText(S.UI.pool,'button')
   ok(buttons['Stat Weights'] and buttons['Total healing'] and buttons['5m'],'weight controls')
@@ -964,8 +964,8 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
   local edit=S.UI.pool.items.edit[1]; edit:SetText('7.5'); edit.scripts.OnEnterPressed(edit); ok(S.db.weightDuration==450)
   buttons=visibleText(S.UI.pool,'button'); buttons['HPS'].scripts.OnClick(); ok(S.db.weightMetric=='hps' and not visibleText(S.UI.pool,'button')['5m'])
   buttons=visibleText(S.UI.pool,'button'); buttons['Heal power'].scripts.OnClick(); ok(S.db.weightSort=='power' and S.db.weightDescending)
-  buttons=visibleText(S.UI.pool,'button'); buttons['Multi-target'].scripts.OnClick(); ok(S.db.view=='multi')
-  buttons=visibleText(S.UI.pool,'button'); buttons['2'].scripts.OnClick(); ok(S.db.weightTargets==2)
+  buttons=visibleText(S.UI.pool,'button'); buttons['2'].scripts.OnClick(); ok(S.db.targetCounts=='12')
+  buttons=visibleText(S.UI.pool,'button'); buttons['1'].scripts.OnClick(); ok(S.db.targetCounts=='2')
   S.db.language='deDE'; S.UI:Render(); buttons=visibleText(S.UI.pool,'button')
   ok(buttons['Attributsgewichtung'] and buttons['Gesamtheilung'] and buttons['Willensk.'],'German heatmap controls')
   for _,w in ipairs(S.UI.pool.items.weightcell or {}) do if w:IsShown() then ok(not w.hoverText and not w.scripts.OnEnter,'German cells have no tooltip'); break end end
@@ -1201,7 +1201,7 @@ for _,lang in ipairs({'enUS','deDE'}) do
   ok(export:find(baseName..'\t7\t1\ttrue\t1180.20',1,true) and export:find(selfName..'\t7\t2\ttrue\t1770.30',1,true))
   ok(export:find('\t1180.20\t0.00\t1\t0.00\n',1,true) and export:find('\t1180.20\t590.10',1,true),'separate export primary and self amounts')
   for _,view in ipairs({'single','multi'}) do
-    S.db.view=view; S.UI.tab='Spells'; S.UI:Render(true)
+    S.db.targetCounts=view=='single' and '1' or '23456'; S.UI.tab='Spells'; S.UI:Render(true)
     local expectedName=view=='single' and baseName or selfName
     local expectedRow=view=='single' and a[7] or b[7]
     local numFlash=0
@@ -1225,21 +1225,23 @@ for _,lang in ipairs({'enUS','deDE'}) do
     end end
     ok(found and visibleText(S.UI.pool,'text')[expectedName],'scatter plot and legend distinguish scenarios')
     S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
-    ok(visibleText(S.UI.pool,'button')[expectedName],'breakpoint family selection')
+    ok(visibleText(S.UI.pool,'button')[baseName],'breakpoint family selection')
+    local choice=view=='single' and '×1' or '×2'..S.L(' [+self]')
+    visibleText(S.UI.pool,'button')[choice].scripts.OnClick()
     local labels=visibleText(S.UI.pool,'text')
     ok(labels[expectedName..' R7'] and labels[S.DisplayFmt(expectedRow.hpm,3)..' HPM'],'breakpoint curve labels match scenario')
     ok(S.UI.breakpointCache.family[7].targets==expectedRow.targets,'correct breakpoint scenario')
-    S.db.graph='weights'; S.db.weightTargets=view=='single' and 0 or 2; S.UI:Render(true)
+    S.db.graph='weights'; S.db.targetCounts=view=='single' and '1' or '2'; S.UI:Render(true)
     local cells=visibleText(S.UI.pool,'weightcell'); ok(cells[expectedName..' R7'],'stat weight name/target filter')
     cells[expectedName..' R7'].scripts.OnClick(); ok(S.UI.details.title:GetText()==expectedName..' R7'); S.UI.details:Hide()
     if view=='multi' then
-      S.db.weightTargets=3; S.UI:Render(true)
+      S.db.targetCounts='3'; S.UI:Render(true)
       ok(not visibleText(S.UI.pool,'weightcell')[expectedName..' R7'],'no binding on 3-target filter')
     end
   end
 end
-S.db.language='enUS'; context.talents.binding=0; S.db.view='multi'; S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
-ok(S.UI.breakFamily~='flash' and not visibleText(S.UI.pool,'button')['Flash Heal [+self]'],'family disappears when talent removed')
+S.db.language='enUS'; context.talents.binding=0; S.db.targetCounts='23456'; S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
+ok(S.UI.breakFamily=='flash' and S.UI.breakpointCache.family[1].targets==1 and not visibleText(S.UI.pool,'button')['×2 [+self]'],'fall back to primary heal when talent removed')
 S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.db.language=restoreLanguage
 S.UI.search,S.UI.tab,S.UI.breakFamily,S.UI.category=restoreSearch,restoreTab,restoreFamily,restoreCategory
 end)()
@@ -1404,7 +1406,7 @@ S.Scan()
 -- each language, including numeric target count and additional caster.
 local restoreContext,restoreDB,restoreTab,restoreFamily,restoreSearch=S.Context,S.db,S.UI.tab,S.UI.breakFamily,S.UI.search
 if not S.UI.frame:IsShown() then S.UI.frame:Show() end
-S.db=S.Copy(S.defaults); S.db.view='multi'; S.db.highest=true; S.db.hideUnlearned=true; S.db.graph='breakpoints'
+S.db=S.Copy(S.defaults); S.db.targetCounts='23456'; S.db.highest=true; S.db.hideUnlearned=true; S.db.graph='breakpoints'
 S.Context=function() return priest end; priest.settings=S.db; S.UI.tab='Analysis'; S.UI.search=''; S.UI.breakFamily='prayer'; S.UI.breakScenario={}
 for _,lang in ipairs({'enUS','deDE'}) do
   S.db.language=lang; S.db.graph='breakpoints'; S.UI:Render(true)
@@ -1418,8 +1420,8 @@ for _,lang in ipairs({'enUS','deDE'}) do
   ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(hpm,3)..' HPM'],'selected scenario HPM in chart')
   S.db.graph='weights'; S.db.weightMetric='hpm'; S.UI:Render(true)
   btns=visibleText(S.UI.pool,'button')
-  ok(not btns['1'] and btns['6'],'valid target counts only')
-  btns['6'].scripts.OnClick()
+  ok(btns['1'] and btns['6'],'all supported counts including Oracle'); S.db.targetCounts='1'; S.UI:Render(true); btns=visibleText(S.UI.pool,'button')
+  btns['6'].scripts.OnClick(); ok(S.db.targetCounts=='16')
   local cells=visibleText(S.UI.pool,'weightcell')
   local name=S.RowName(find(S.Rows(priest,'multi'),'prayer',5,6,'extra'))..' R5 ×6'
   ok(cells[name],'six-target Oracle scenario shown')
@@ -1427,12 +1429,14 @@ for _,lang in ipairs({'enUS','deDE'}) do
   S.UI.details:Hide()
 end
 for _,case in ipairs({{'SHAMAN','chain',3},{'DRUID','wildgrowth',3},{'DRUID','tranq',4}}) do
-  local context=setup(case[1]); S.Context=function() return context end; context.settings=S.db; S.db.language='enUS'; S.db.graph='breakpoints'; S.db.view='multi'; S.UI.breakFamily=case[2]; S.UI.category=nil; S.UI:Render(true)
+  local context=setup(case[1]); S.Context=function() return context end; context.settings=S.db; S.db.language='enUS'; S.db.graph='breakpoints'; S.db.targetCounts='23456'; S.UI.breakFamily=case[2]; S.UI.category=nil; S.UI:Render(true)
   local btns=visibleText(S.UI.pool,'button'); ok(btns['×3'],'native multi-target scenario selector')
   btns['×3'].scripts.OnClick(); ok(S.UI.breakpointCache.family[1].targets==3)
   local w=find(S.Rows(context,'multi'),case[2],case[3],3)
   ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(w.hpm,3)..' HPM'],'native multi-target curve uses correct HPM')
-  S.db.view='single'; S.UI:Render(true)
+  S.db.targetCounts='1'; S.UI:Render(true)
+  ok(S.UI.breakpointCache.family[1].targets==3,'breakpoint selection independent of shared counts')
+  visibleText(S.UI.pool,'button')['×1'].scripts.OnClick()
   ok(S.UI.breakpointCache.family[1].targets==1)
   local solo=find(S.Rows(context,'single'),case[2],case[3],1)
   ok(visibleText(S.UI.pool,'text')[S.DisplayFmt(solo.hpm,3)..' HPM'],'native single-target curve uses correct HPM')
@@ -1467,7 +1471,7 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
 end
 for _,lang in ipairs({'enUS','deDE'}) do
   local context=setup('SHAMAN')
-  S.db=S.Copy(S.defaults); S.db.language=lang; S.db.weightTargets=2
+  S.db=S.Copy(S.defaults); S.db.language=lang
   S.Context=function() return context end; context.settings=S.db
   S.UI.tab='Spells'; S.UI.category=nil; S.UI.breakScenario={}; S.UI.breakFamily='chain'
   S.UI:Render(true)
@@ -1475,28 +1479,59 @@ for _,lang in ipairs({'enUS','deDE'}) do
     local button=visibleText(S.UI.pool,'button')[S.L(name)]
     ok(button,'missing button '..name); button.scripts.OnClick()
   end
-  click('Combined'); ok(S.db.view=='combined')
+  local buttons=visibleText(S.UI.pool,'button')
+  ok(not buttons[S.L('Single target')] and not buttons[S.L('Multi-target')] and not buttons['Combined'])
+  click('1'); ok(S.db.targetCounts=='1','at least one count')
+  click('3'); click('2'); ok(S.db.targetCounts=='123')
+  click('2'); ok(S.db.targetCounts=='13')
+  local function matches(name)
+    return name:find('×2',1,true) or name:find('×4',1,true) or name:find('×5',1,true)
+  end
+  for _,widget in ipairs(S.UI.pool.items.row) do if widget:IsShown() then
+    ok(not matches(widget.cells[1]:GetText()),'unselected spell row')
+  end end
   S.UI.tab='Analysis'; S.UI:Render(true)
   local square,circle=false,false
   for _,dot in ipairs(S.UI.pool.items.dot) do if dot:IsShown() then
+    ok(not matches(dot.hoverText),'unselected point')
     if dot.tex:IsShown() then square=true
     elseif dot.strips and dot.strips[1]:IsShown() then circle=true end
   end end
   ok(square and circle,'distinct markers for combined plot')
-  click('Efficiency breakpoints'); click('×1'); click('Pin comparison'); click('×3')
-  local cache=S.UI.breakpointCache
-  ok(cache.family[1].targets==3 and cache.pinFamily[1].targets==1)
+  click('Stat Weights')
+  local cells=visibleText(S.UI.pool,'weightcell')
+  for name in pairs(cells) do ok(not matches(name),'unselected weight row') end
+  click('3'); click('2'); ok(S.db.targetCounts=='12')
+  click('HPS vs HPM')
+  local two=false
+  for _,dot in ipairs(S.UI.pool.items.dot) do if dot:IsShown() then
+    ok(not dot.hoverText:find('×3',1,true))
+    if dot.hoverText:find('×2',1,true) then two=true end
+  end end
+  ok(two,'weights selection carries to frontier')
+  click('Efficiency breakpoints')
+  ok(not visibleText(S.UI.pool,'button')['1'])
+  click('×3'); local cache=S.UI.breakpointCache
+  ok(cache.family[1].targets==3 and S.db.targetCounts=='12')
   S.UI:Render(false,true); ok(S.UI.breakpointCache==cache)
-  click('Healing Wave'); cache=S.UI.breakpointCache
-  ok(cache.family[1].s.key=='hw' and cache.pinFamily[1].s.key=='chain')
-  click('Clear comparison'); ok(not S.UI.breakpointCache.pinFamily)
-  click('Stat Weights'); click('1'); ok(S.db.combinedTargets==1 and S.db.weightTargets==2)
-  click('Multi-target'); ok(S.db.weightTargets==2)
-  click('HPS vs HPM'); click('Single target')
+  click('Healing Wave'); ok(S.UI.breakpointCache.family[1].s.key=='hw')
+  click('HPS vs HPM'); click('Select all'); ok(S.db.targetCounts=='12345')
+  local oldShift=IsShiftKeyDown; IsShiftKeyDown=function() return true end
+  click('1'); IsShiftKeyDown=oldShift; ok(S.db.targetCounts=='1')
   for _,dot in ipairs(S.UI.pool.items.dot) do if dot:IsShown() then
     ok(dot.tex:IsShown() and (not dot.strips or not dot.strips[1]:IsShown()),'pooled square restored')
   end end
 end
 S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.UI.tab=restoreTab; S.UI.breakFamily=restoreFamily; S.UI.search=restoreSearch
 end)()
+do
+  local db,overrides,old= S.db,S.overrides,SaritusHealCraftDB
+  for _,case in ipairs({{{},'1'},{{view='multi'},'23456'},{{view='combined'},'123456'},
+    {{view='combined',graph='weights',combinedTargets=3},'3'},{{view='multi',graph='weights',weightTargets=2},'2'},
+    {{targetCounts='31x1130'},'13'},{{targetCounts=''},'1'}}) do
+    SaritusHealCraftDB=case[1]; S.LoadSettings(); S.LoadSettings()
+    ok(S.db.targetCounts==case[2] and S.db.view==nil,'target settings migration')
+  end
+  S.db,S.overrides,SaritusHealCraftDB=db,overrides,old
+end
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

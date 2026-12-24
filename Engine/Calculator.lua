@@ -8,7 +8,7 @@ function S.Downrank(level,learn)
   return math.max(.1,1-.05*math.max(0,level-learn-17))
 end
 -- Views represent distinct beneficiaries of the healing being modeled, not
--- the maximum capacity of the spell. Mana-only abilities stay in Single target.
+-- the maximum capacity of the spell. Mana-only abilities use one recipient.
 function S.TargetView(n) return n>1 and 'multi' or 'single' end
 function S.TargetCounts(s,view)
   local counts={}
@@ -177,10 +177,10 @@ function S.Calculate(s,c,targets,condition)
   if holyBinding then
     r.effectNote='Holy Binding: assumes Flash Heal is cast on another injured player and the priest can use the full additional self-heal. Only one cast and mana cost are counted.'
   elseif s.key=='flash' and rank(t,'binding')>0 then
-    r.effectNote='Only the primary heal is included here. Holy Binding self-healing is shown in Multi-target.'
+    r.effectNote='Only the primary heal is included here. Holy Binding self-healing appears in the two-target scenario.'
   end
   if oracle>0 and targets==1 and s.key~='nova' and s.key~='binding' and not r.effectNote then
-    r.effectNote='Only the primary heal is included here. Oracle self-healing is shown in Multi-target.'
+    r.effectNote='Only the primary heal is included here. Oracle self-healing appears in the two-target scenario.'
   end
   if oracleHealing>0 then
     local desc='Oracle 3-piece: assumes the priest can use the expected self-heal (20% chance for 10% of healing on others). Proc eligibility for periodic or triggered heals is estimated; no recursive procs.'

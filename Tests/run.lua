@@ -394,8 +394,9 @@ local commonFamilies={
   PRIEST={'lesser','heal','greater','flash','renew','prayer','nova','penance','mending','shield'},
   SHAMAN={'hw','lhw','chain','riptide','stream','spring','tide','water'},
   DRUID={'ht','rejuv','regrowth','tranq','wildgrowth','swiftmend','innervate'},
+  PALADIN={'hl','fol','shock','vigil','loh','bulwark','seal','judgement'},
 }
-for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID','PALADIN'}) do
   local families,colors={},{}
   for _,spell in ipairs(S.classes[class].spells) do
     local color=S.UI:SpellColor(class,spell); ok(color~=S.W.color.accent,'explicit palette for '..class..' '..spell.key)
@@ -756,7 +757,7 @@ for _,classData in pairs(S.classes) do
 end
 -- Exercise each class and both table views in German, including dialogs,
 -- graph hover, input overrides and TSV export. Numeric rows must not change.
-for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID','PALADIN'}) do
   UnitClass=function() return class,class end
   C_SpellBook.IsSpellKnown=function() return true end
   S.db.language='enUS'; S.Scan(); if not S.UI.frame:IsShown() then S.UI:Toggle() end
@@ -788,9 +789,9 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
     ok(export:find('Zauber\tRang\tZiele',1,true),'German export headers')
   end
   local diag=S.DiagnosticText(german); ok(diag:find('Talente:',1,true) and diag:find('Hilfreiche Auren:',1,true),'German diagnostics')
-  ok(diag:find('Daten: 1.60.1.71427\n',1,true) and not diag:find('Hotfix 11.',1,true),'concise diagnostics metadata')
+  ok(diag:find('Daten: '..(german.classData.dataBuild or S.dataBuild)..'\n',1,true) and not diag:find('Hotfix 11.',1,true),'concise diagnostics metadata')
   S.UI.tab='Character'; S.UI:Render(true); local charTexts=visibleText(S.UI.pool,'text')
-  local school=class=='PRIEST' and 'Heilig' or 'Natur'
+  local school=(class=='PRIEST' or class=='PALADIN') and 'Heilig' or 'Natur'
   ok(charTexts[school..'-Krit (%)'] and not charTexts[school..'-Krit (%) — API / effektiv'],'simplified German crit label')
   S.UI.tab='Analysis'; S.db.targetCounts='1'; S.db.graph='frontier'; S.UI.category=nil; S.UI:Render(true)
   for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
@@ -933,7 +934,7 @@ local snap=S.Copy(wx); snap.weightSnapshot={spirit=200,regen=176.25,castingRegen
 dx=S.WeightContext(snap); near(dx.regen,201.25); near(dx.castingRegen,110.625)
 -- UI renders the added view in both languages and classes, including controls,
 -- independent reference, absence of hover and increment controls, details, and custom duration.
-for _,class in ipairs({'PRIEST','SHAMAN','DRUID'}) do
+for _,class in ipairs({'PRIEST','SHAMAN','DRUID','PALADIN'}) do
   UnitClass=function() return class,class end
   C_SpellBook.IsSpellKnown=function() return true end
   S.Scan(); if not S.UI.frame:IsShown() then S.UI:Toggle() end
@@ -1534,4 +1535,135 @@ do
   end
   S.db,S.overrides,SaritusHealCraftDB=db,overrides,old
 end
+-- Forever Paladin: post-tuning base values, critical recovery, conditional
+-- casts, relics, emergency abilities, rank penalties and target scenarios.
+;(function()
+  local P=S.Paladin
+  local function sp(key,rank)
+    for _,v in ipairs(P.spells) do if v.key==key and v.rank==rank then return v end end
+    error('missing Paladin rank: '..key..rank)
+  end
+  local c={class='PALADIN',classData=P,level=60,power=500,crit=20,haste=0,
+    mana=6000,baseMana=1512,health=4200,spirit=200,intellect=300,regen=200,
+    castingRegen=80,talents={},known={},api={},conditions={},settings=S.Copy(S.defaults),
+    setEffects={},relic={},itemEffects={},talentOverrides={},warnings={}}
+  for _,v in ipairs(P.spells) do c.known[v.id]=true end
+  local ids={}
+  for _,v in ipairs(P.spells) do
+    ok(not ids[v.id] and v.min<=v.max and v.mana>=0 and v.coefficient>=0 and v.level<=60,'Paladin rank data')
+    ids[v.id]=true
+  end
+  local hl,fol,shock,vigil=sp('hl',9),sp('fol',6),sp('shock',4),sp('vigil',3)
+  local function calc(v,targets,condition) return S.Calculate(v,c,targets,condition) end
+  local h=calc(hl)
+  near(h.normal,1580+500*2.5/3.5)
+  near(h.amount,h.normal*1.1); near(h.cost,660); near(h.cast,2.5)
+  c.talents={healingLight=3,illumination=5,holyPower=5,shock=1,vigil=1}
+  h=calc(hl); near(h.normal,(1580+500*2.5/3.5)*1.12)
+  near(h.amount,h.normal*1.15); near(h.critMultiplier,1.75)
+  near(h.illuminationRefund,660*.7*.2); near(h.hpm,h.amount/(660-660*.7*.2))
+  local sh=calc(shock); near(sh.normal,(768+500*1.5/3.5)*1.12); near(sh.cost,325)
+  near(sh.cooldown,10)
+  c.talents.boundless=2; c.talents.oath=1; c.conditions.oath=true
+  sh=calc(shock); near(sh.crit,.5)
+  local marked=calc(shock,1,true); near(marked.crit,.2)
+  near(marked.normal-sh.normal,600*1.12)
+  near(calc(fol,1,true).normal-calc(fol).normal,350*1.12)
+  c.conditions={holyInfusion=true}; c.talents.holyInfusion=2
+  near(calc(hl,1,true).cast,1.5); near(calc(hl).cast,2.5)
+  c.conditions={favor=true}; c.talents.favor=1
+  local fav=calc(hl,1,true); near(fav.crit,1); near(fav.illuminationRefund,462)
+  ok(fav.cost>660 and not fav.standard and fav.noTime)
+  c.conditions={}; c.relic={folHeal=83,hlCost=.05,shockCrit=6,hlAfterShock=.2}
+  c.itemEffects={folCrit=2}; c.setEffects={hlCast=.1,shockCD=1,healProc=10}
+  local light=calc(fol); near(light.crit,.22); near(light.itemBonus,83); near(light.proc,10)
+  h=calc(hl); near(h.cost,627); near(h.cast,2.4); near(h.illuminationRefund,92.4)
+  near(calc(shock).cooldown,9)
+  c.conditions={libramShock=true}; near(calc(hl,1,true).cast,2.2)
+  c.useAPICost=true; c.useAPITiming=true; c.api[hl.id]={cost=627,cast=2.4}
+  ok(S.ModelMismatch(calc(hl),c)==nil)
+  c.api[hl.id]={cost=620,cast=2.2}
+  local diff=S.ModelMismatch(calc(hl),c); near(diff.cost.model,627); near(diff.cast.model,2.4)
+  c.api[vigil.id]={cost=1070,cast=1.5}
+  local v1,v5=calc(vigil,1),calc(vigil,5)
+  near(v1.cost,1070+160); near(v1.occupied,3); near(v5.amount,v1.amount*5)
+  near(v5.cost,v1.cost); near(v5.illuminationRefund,1070*.7*(1-.8^5))
+  ok(v5.triggerSpell.rank==1 and v5.eligible and v5.noTime)
+  ok(S.ModelMismatch(v5,c)==nil,'Vigil cost compared without trigger')
+  ok(S.WeightPerformance(v5,c,'total',300)==nil)
+  c.known[sp('shock',1).id]=false
+  near(calc(vigil,2).activationCost,225)
+  c.talents.shock=0; ok(not calc(vigil,2).eligible)
+  c.talents.shock=1; c.known[sp('shock',1).id]=true
+  for _,view in ipairs({'single','multi','combined'}) do
+    local count=0
+    for _,v in ipairs(S.Rows(c,view)) do if v.spell.key=='vigil' and v.rank==3 then
+      count=count+1
+      ok(view=='combined' or (v.targets==1)==(view=='single'))
+      near(S.RecalculateRow(v,c).amount,v.amount)
+    end end
+    ok(count==({single=1,multi=4,combined=5})[view])
+  end
+  local weights=S.StatWeights(c,'hps',300,'combined'); ok(#weights>0)
+  c.setEffects={lohCD=720}; c.talents.bulwark=1
+  local loh=calc(sp('loh',3)); near(loh.amount,4200); near(loh.cost,6000); near(loh.recipientMana,550)
+  near(loh.cooldown,480); ok(loh.hpm==nil and not loh.standard)
+  local bulwark=calc(sp('bulwark',1)); near(bulwark.absorption,4200); ok(bulwark.hps==nil)
+  local wisdom=calc(sp('wisdom',6)); near(wisdom.manaGain,40*720); ok(wisdom.hpm==nil)
+  c.setEffects={cleanseHeal=200}; near(calc(sp('cleanse',1)).amount,200)
+  c.relic={judgementHeal=true}; c.talents.sanctified=3; c.activeSealID=20349
+  local j=calc(sp('judgement',1),5); near(j.amount,5*25); near(j.sanctifiedRefund,126)
+  c.activeSealID=nil; ok(calc(sp('judgement',1),5).sanctifiedRefund==nil)
+  c.useAPICost=false; c.useAPITiming=false; c.api={}; c.relic={}; c.setEffects={}
+  c.talents={shock=1,vigil=1,illumination=5}; c.conditions={}
+  for lv=1,60 do
+    c.level=lv; c.baseMana=P.baseMana[lv]
+    for _,v in ipairs(S.Rows(c,'combined')) do
+      ok(v.amount==v.amount and v.amount>=0 and v.amount<math.huge and v.net>=0 and v.occupied>=0,'finite Paladin model')
+      ok(not (v.eligible and v.spell.level>lv),'level availability')
+      if v.hpm then ok(v.hpm>=0 and v.hpm<math.huge) end
+    end
+  end
+end)()
+-- Character scan of a German Holy Paladin with recognized item/set IDs.
+;(function()
+  local data=S.Paladin
+  local original={UnitClass=UnitClass,UnitHealthMax=UnitHealthMax,UnitBaseMana=UnitBaseMana,
+    GetInventoryItemID=GetInventoryItemID,GetInventoryItemLink=GetInventoryItemLink,
+    C_Item=C_Item,C_Spell=C_Spell,C_SpellBook=C_SpellBook,C_Traits=C_Traits,C_UnitAuras=C_UnitAuras}
+  local prev={live=S.live,baseline=S.baseline,overrides=S.overrides,db=S.db}
+  S.db=S.Copy(S.defaults); S.db.includeBuffs=true; S.db.language='deDE'
+  UnitClass=function() return 'Paladin','PALADIN' end
+  UnitHealthMax=function() return 4200 end
+  UnitBaseMana=function() return 1512 end
+  local items={[1]=280936,[3]=280935,[5]=273914,[6]=280934,[7]=280931,[18]=23006}
+  GetInventoryItemID=function(_,slot) return items[slot] end
+  GetInventoryItemLink=function(_,slot) return items[slot] and ('item:'..items[slot]) end
+  C_Item={GetItemInfo=function() return 'Item' end}
+  C_SpellBook={IsSpellKnown=function(id) return id==635 or id==20930 end}
+  C_Spell={
+    GetSpellName=function(id) if id==20210 then return 'Illumination' end end,
+    GetSpellInfo=function(id) return {castTime=id==635 and 2500 or 0} end,
+    GetSpellPowerCost=function(id) return {{type=0,cost=id==635 and 35 or 325}} end
+  }
+  C_Traits={GetConfigInfo=function() return {treeIDs={12}} end,GetTreeNodes=function() return {13} end,
+    GetNodeInfo=function() return {activeRank=5,activeEntry={entryID=14}} end,
+    GetEntryInfo=function() return {definitionID=15} end,GetDefinitionInfo=function() return {spellID=20210} end}
+  C_UnitAuras={GetAuraDataByIndex=function() end}
+  local live=S.Scan()
+  ok(live and live.classData==data and live.talents.illumination==5 and live.talents.shock==1)
+  near(live.sets.justice,5); near(live.setEffects.shockCD,1)
+  near(live.relic.folHeal,83); near(live.health,4200); near(live.baseMana,1512)
+  local context=S.Context()
+  near(context.power,live.power); near(context.crit,live.crit)
+  ok(context.useAPICost and context.useAPITiming)
+  local sh
+  for _,row in ipairs(S.Rows(context,'single')) do if row.spell.id==20930 then sh=row end end
+  ok(sh and sh.eligible); near(sh.cost,325); near(sh.cooldown,9)
+  ok(S.DiagnosticText(context):find('23006',1,true))
+  ok(S.ExportSpells(context,S.Rows(context,'combined')):find('20930',1,true))
+  for k,v in pairs(original) do _G[k]=v end
+  UnitHealthMax=original.UnitHealthMax; UnitBaseMana=original.UnitBaseMana
+  S.live=prev.live; S.baseline=prev.baseline; S.overrides=prev.overrides; S.db=prev.db
+end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

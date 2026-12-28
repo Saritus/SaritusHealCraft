@@ -18,6 +18,8 @@ Classes\Shaman\Data.lua
 Classes\Shaman\Mechanics.lua
 Classes\Druid\Data.lua
 Classes\Druid\Mechanics.lua
+Classes\Paladin\Data.lua
+Classes\Paladin\Mechanics.lua
 Engine\Calculator.lua
 Engine\Analysis.lua
 Core\Character.lua

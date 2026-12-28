@@ -264,6 +264,12 @@ local spellPalette={
     riptide=swatch("5ECFE3"), stream=swatch("89CB70"), spring=swatch("E89851"),
     tide=swatch("C96DB3"), water=swatch("D6DCE5"),
   },
+  PALADIN={
+    hl=swatch("E89851"), fol=swatch("F5DF7D"), shock=swatch("C96DB3"),
+    vigil=swatch("5ECFE3"), loh=swatch("89CB70"), bulwark=swatch("5C99DF"),
+    seal=swatch("C3B3ED"), judgement=swatch("D6DCE5"), wisdom=swatch("97A94C"),
+    greaterWisdom=swatch("D3A0E9"), sealWisdom=swatch("E66F69"), cleanse=swatch("F1C4A0"),
+  },
   DRUID={
     ht=swatch("F5DF7D"), rejuv=swatch("C3B3ED"), regrowth=swatch("89CB70"),
     tranq=swatch("5C99DF"), wildgrowth=swatch("5ECFE3"), swiftmend=swatch("E66F69"),
@@ -307,6 +313,7 @@ function U:Analysis(c,w)
         cats[#cats+1]={'Bounce','bounce'}; cats[#cats+1]={'Multi','multi'}
       end
     end
+    if c.class=='PALADIN' then cats={{'All',nil},{'Direct','direct'},{'Multi','multi'}} end
     local valid=false; for _,a in ipairs(cats) do if a[2]==self.category then valid=true end end; if not valid then self.category=nil end
     local good={}; for _,r in ipairs(rows) do if r.standard and (self.category and r.category==self.category or not self.category and not r.separate) then good[#good+1]=r end end
     local x=0; for _,a in ipairs(cats) do local cat=a[2]; if x+95>w then x=0; y=y+30 end; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
@@ -518,9 +525,9 @@ function U:Character(c,w)
       local bonusText=text(p,0,y,w-240,25,T('%dpc  %s',b[1],L(b[2])),C.text,12,'LEFT',true); local rowHeight=25; if bonusText.label.GetStringHeight then rowHeight=math.max(rowHeight,math.ceil(bonusText.label:GetStringHeight())+4) end; bonusText:SetHeight(rowHeight); text(p,w-240,y,90,25,active and 'Active' or 'Inactive',C.muted,11,'RIGHT'); W.Button(p,w-143,y,78,25,val and 'Enabled' or 'Disabled',function() S.overrides.sets[k]=not val; refresh() end,val); W.Button(p,w-60,y,60,25,'Reset',function() S.overrides.sets[k]=nil; refresh() end); y=y+rowHeight+4
     end
   end
-  if c.class=='DRUID' and live.relicID then
+  if (c.class=='DRUID' or c.class=='PALADIN') and live.relicID then
     local idol; for _,item in ipairs(live.equipment) do if item.slot==18 then idol=item.name end end
-    text(p,0,y,w,25,T('Equipped idol: %s',idol or tostring(live.relicID)),C.accent,13); y=y+28
+    text(p,0,y,w,25,T(c.class=='PALADIN' and 'Equipped libram: %s' or 'Equipped idol: %s',idol or tostring(live.relicID)),C.accent,13); y=y+28
   end
   y=section(p,y+8,w,'Detected helpful auras'); if #live.auras==0 then text(p,0,y,w,24,'No helpful auras detected.',C.muted); y=y+26 end
   for _,a in ipairs(live.auras) do text(p,0,y,w,22,a.name..'  (#'..tostring(a.id)..')',C.muted,11); y=y+23 end
@@ -547,7 +554,7 @@ function U:Settings(c,w)
   y=section(p,y,w,'Hypothetical conditions'); y=note(p,y,w,'Enable individual conditions to evaluate a separate activated result. If several are enabled they are evaluated together; toggle off any that are not applicable. They do not affect the baseline performance leaders.')
   for _,a in ipairs(c.classData.conditions or {{'litany','Litany of Light: different previous heal'}, {'hope','Renewed Hope: Weakened Soul target'}, {'infusion','Power Infusion: active'}, {'inner','Inner Focus: next cast free'}, {'nova','Searing Light: free Holy Nova proc'}, {'redemption','Spirit of Redemption: free spell'}}) do local k=a[1]; text(p,0,y,w-110,25,a[2]); W.Button(p,w-100,y,100,25,S.conditions[k] and 'On' or 'Off',function() S.conditions[k]=not S.conditions[k]; refresh() end,S.conditions[k]); y=y+29 end
   y=section(p,y,w,'Diagnostics and exports')
-  text(p,0,y,w,23,T('Client build: %s | Addon: %s | Data: %s',tostring(c.build),L(S.version),S.dataBuild),C.muted,11); y=y+26
+  text(p,0,y,w,23,T('Client build: %s | Addon: %s | Data: %s',tostring(c.build),L(S.version),c.classData.dataBuild or S.dataBuild),C.muted,11); y=y+26
   for _,v in ipairs(c.warnings) do y=note(p,y,w,v,C.warn) end
   W.Button(p,0,y,180,27,'Copy diagnostics',function() U:CopyText(S.DiagnosticText(c),'Character diagnostics') end); W.Button(p,186,y,230,27,'Copy all spell data',function() local all=S.Rows(c,'combined'); U:CopyText(S.ExportSpells(c,all),'All spell data (TSV)') end); y=y+37
   return y
@@ -591,6 +598,17 @@ function U:Details(r,c)
     y=note(p,y+4,w,table.concat(warning,'\n'),C.warn)
   end
   y=section(p,y+4,w,'Expected potential'); line('Average total (healing + absorption)',F(r.amount,2),C.accent); line('Healing only',F(r.heal,2)); line('Absorption only',F(r.absorption,2)); if r.holyBinding then line('Primary target healing',F(r.perTarget,2)); line('Holy Binding self-healing',F(r.binding,2)) end; if (r.oracleHealing or 0)>0 then line('Base spell healing',F(r.primaryHealing,2)); line('Expected Oracle self-healing',F(r.oracleHealing,2)) end; if r.aegis>0 then line('Expected Divine Aegis absorption',F(r.aegis,2)) end
+  if r.triggerSpell then line('Required Holy Shock',S.SpellRank(r.triggerSpell)) end
+  if r.activationCost then line('Activation mana cost',F(r.activationCost,2)) end
+  if r.vigilCost then line('Light’s Vigil mana cost',F(r.vigilCost,2)) end
+  if r.recipientMana then line('Recipient mana restored',F(r.recipientMana)) end
+  if r.judgementHeal then line('Judgement heal per proc',F(r.judgementHeal,2)) end
+  if r.judgementMana then line('Judgement mana per proc',F(r.judgementMana,2)) end
+  if r.oathBonus and r.oathBonus>0 then line('Oath bonus',F(r.oathBonus,2)) end
+  if r.itemBonus and r.itemBonus>0 then line('Libram healing bonus',F(r.itemBonus,2)) end
+  if r.critMultiplier and r.critMultiplier>1 then line('Critical heal multiplier',F(r.critMultiplier,2)) end
+  if r.illuminationRefund and r.illuminationRefund>0 then line('Illumination refund',F(r.illuminationRefund,2)) end
+  if r.sanctifiedRefund and r.sanctifiedRefund>0 then line('Sanctified Judgement refund',F(r.sanctifiedRefund,2)) end
   if r.sourceSpell then line('Required existing HoT',S.RowVariant(r)) end
   if r.directHeal~=nil then line('Expected direct healing',F(r.directHeal,2)); line('Expected periodic healing',F(r.periodicHeal,2)); if r.bloomHeal>0 then line('Bloom on natural expiry',F(r.bloomHeal,2)) end end
   if r.firstTick and r.lastTick and math.abs(r.firstTick-r.lastTick)>.01 then line('First / last tick (per target)',F(r.firstTick,2)..' / '..F(r.lastTick,2)) end

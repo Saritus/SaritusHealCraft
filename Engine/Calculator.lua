@@ -67,6 +67,7 @@ function S.ScenarioKey(row)
   return v and (v.baseTargets..':'..v.selfMode) or tostring(row.targets)
 end
 function S.Calculate(s,c,targets,condition)
+  if s.class=="PALADIN" then return S.Paladin.Calculate(s,c,targets,condition) end
   if s.class=="DRUID" then return S.Druid.Calculate(s,c,targets,condition) end
   if s.class=="SHAMAN" then return S.Shaman.Calculate(s,c,targets,condition) end
   targets=targets or 1; condition=condition or false
@@ -202,7 +203,7 @@ function S.ModelMismatch(row,c)
   if not api or not row.eligible then return nil end
   local useCost=c.useAPICost; if useCost==nil then useCost=c.useAPI end
   local useTiming=c.useAPITiming; if useTiming==nil then useTiming=c.useAPI end
-  local checkCost=useCost and not c.liveFreeCast and not c.apiCostTransient and S.Number(api.cost) and api.cost>=0
+  local checkCost=useCost and not (spell.class=="PALADIN" and spell.key=="loh") and not c.liveFreeCast and not c.apiCostTransient and S.Number(api.cost) and api.cost>=0
   -- SpellInfo's cast time is not the duration of a channeled spell.
   local checkCast=useTiming and spell.kind~='channel' and not c.liveInstantCast and not c.liveNatureGrace and not c.apiTimingTransient and S.Number(api.cast) and api.cast>=0
   if not checkCost and not checkCast then return nil end
@@ -217,8 +218,9 @@ function S.ModelMismatch(row,c)
   else model=S.Calculate(spell,modelContext,row.targetScenario or row.targets,false) end
   local mismatch={}
   -- Costs are whole mana; a difference of even one mana is observable.
-  if checkCost and S.Round(model.cost)~=S.Round(api.cost) then
-    mismatch.cost={model=model.cost,client=api.cost}
+  local comparableCost=model.vigilCost or model.cost
+  if checkCost and S.Round(comparableCost)~=S.Round(api.cost) then
+    mismatch.cost={model=comparableCost,client=api.cost}
   end
   -- Ignore sub-millisecond / one-millisecond API rounding differences.
   if checkCast and math.abs(model.cast-api.cast)>.001+1e-8 then
@@ -232,6 +234,7 @@ function S.Rows(c,view)
     for _,row in ipairs(S.Rows(c,'multi')) do rows[#rows+1]=row end
     return rows
   end
+  if c.class=="PALADIN" or c.classData==S.Paladin then return S.Paladin.Rows(c,view) end
   if c.class=="DRUID" or c.classData==S.Druid then return S.Druid.Rows(c,view) end
   if c.class=="SHAMAN" or c.classData==S.Shaman then return S.Shaman.Rows(c,view) end
   local rows={}; local data=c.classData.spells
@@ -254,11 +257,13 @@ end
 function S.ExportSpells(c,rows)
   local F=S.Fmt
   local out={'Spell\tRank\tTargets\tAvailable\tExpected heal\tAbsorb\tCost\tNet cost\tCast\tHPS\tHPM\tSpell ID\tCondition\tCost source\tCast source\tGCD\tOccupied\tDelivery HPS\tCooldown HPS\tCoefficient\tRank multiplier\tNormal min (full HoT or event)\tNormal max (full HoT or event)\tNormal total before secondary effects\tEffective crit pct\tTick expected\tEffective coefficient\tMana proc expected\tMana gained\tHealth sacrificed\tJump 1\tJump 2\tJump 3\tDuration\tTicks\tMana per pulse\tParty mana maximum'}
+  if c.class=='PALADIN' then out[1]=out[1]..'\tOath bonus\tCritical heal multiplier\tIllumination refund\tVigil trigger rank\tActivation mana cost\tRecipient mana restored\tJudgement heal per proc\tJudgement mana per proc\tSanctified Judgement refund' end
   if c.class=='DRUID' then out[1]=out[1]..'\tSource HoT\tDirect heal\tPeriodic heal\tBloom heal\tFirst tick\tLast tick' end
   if c.class=='PRIEST' then out[1]=out[1]..'\tPrimary target heal (Flash Heal)\tHoly Binding self-healing\tBase healing targets\tExpected Oracle self-healing' end
   if S.Language()=='deDE' then local headers={}; for header in out[1]:gmatch('[^\t]+') do headers[#headers+1]=S.L(header) end; out[1]=table.concat(headers,'\t') end
   for _,r in ipairs(rows) do
     out[#out+1]=table.concat({S.RowName(r),r.rank,r.targets,tostring(r.eligible),F(r.heal,2),F(r.absorption,2),F(r.cost,2),F(r.net,2),F(r.cast,3),F(r.hps,2),F(r.hpm,3),r.spell.id,tostring(r.condition),S.L(r.costSource),S.L(r.castSource),F(r.gcd,3),F(r.occupied,3),F(r.delivery,2),F(r.cooldownHPS,2),F(r.coefficient,5),F(r.penalty,5),F(r.min,2),F(r.max,2),F(r.normal,2),F(r.crit*100,4),F(r.tick,2),F(r.effectiveCoefficient,5),F(r.proc,2),F(r.manaGain,2),F(r.healthCost,2),F((r.jumpHeals or {})[1],2),F((r.jumpHeals or {})[2],2),F((r.jumpHeals or {})[3],2),F(r.duration,2),F(r.ticks),F(r.resourceTick,2),F(r.partyMana,2)},'\t')
+    if c.class=='PALADIN' then out[#out]=out[#out]..'\t'..table.concat({F(r.oathBonus,2),F(r.critMultiplier,3),F(r.illuminationRefund,2),r.triggerSpell and S.SpellRank(r.triggerSpell) or '-',F(r.activationCost,2),F(r.recipientMana,2),F(r.judgementHeal,2),F(r.judgementMana,2),F(r.sanctifiedRefund,2)},'\t') end
     if c.class=='DRUID' then out[#out]=out[#out]..'\t'..table.concat({r.sourceSpell and S.SpellRank(r.sourceSpell) or '-', F(r.directHeal,2),F(r.periodicHeal,2),F(r.bloomHeal,2),F(r.firstTick,2),F(r.lastTick,2)},'\t') end
     if c.class=='PRIEST' then out[#out]=out[#out]..'\t'..table.concat({F(r.spell.key=='flash' and r.perTarget or nil,2),F(r.holyBinding and r.binding or (r.spell.key=='flash' and 0 or nil),2),r.baseTargets or r.targets,F(r.oracleHealing,2)},'\t') end
   end

@@ -63,7 +63,7 @@ local function scanTalents(c)
   c.talentSeen=seen; c.talentNames=names; c.traitDetails=details; c.configID=config; c.talents=result
 end
 local function scanEquipment(c)
-  c.sets={}; c.equipment={}; local fingerprint={}
+  c.sets={}; c.equipment={}; c.itemEffects={}; local fingerprint={}
   local bySet,byItem={},{}
   for _,s in ipairs(c.classData.sets) do c.sets[s.key]=0; for _,id in ipairs(s.ids) do bySet[id]=s.key end; for _,id in ipairs(s.items) do byItem[id]=s.key end end
   for slot=1,19 do
@@ -73,6 +73,7 @@ local function scanEquipment(c)
       local name,_,_,_,_,_,_,_,_,_,_,_,_,_,_,setID=safe(C_Item and C_Item.GetItemInfo,link or id)
       local key=bySet[setID] or byItem[id]
       if key then c.sets[key]=c.sets[key]+1 end
+      for k,v in pairs((c.classData.itemEffects or {})[id] or {}) do c.itemEffects[k]=(c.itemEffects[k] or 0)+v end
       if slot==18 and c.classData.relics then c.relic=c.classData.relics[id]; c.relicID=id end
       c.equipment[#c.equipment+1]={slot=slot,id=id,link=link,name=name,set=setID}
       if not name and C_Item and C_Item.RequestLoadItemDataByID then safe(C_Item.RequestLoadItemDataByID,id) end
@@ -96,6 +97,12 @@ local function scanAuras(c)
       if id==10060 then c.infusion=true end
       if id==16188 and c.class=='SHAMAN' then c.liveInstantCast=true end
       if id==14751 or name=='Inner Focus' then c.liveFreeCast=true end
+      if c.class=='PALADIN' then
+        local folded=S.Fold(name)
+        for _,spell in ipairs(c.classData.spells) do if (spell.key=='seal' or spell.key=='sealWisdom') and id==spell.id then c.activeSealID=id end end
+        if id==20216 or folded=='divine favor' or folded=='göttliche gunst' then c.liveDivineFavor=true end
+        if id==54149 or folded=='infusion of light' or folded=='lichtinfusion' then c.liveHolyInfusion=true end
+      end
       if c.class=='DRUID' then
         if id==16870 then c.liveFreeCast=true end
         if id==17116 then c.liveInstantCast=true end
@@ -143,6 +150,7 @@ function S.Scan()
   c.weightHasteRatingBonus=num(GetCombatRatingBonus,CR_HASTE_SPELL or 20)
   c.spirit=stat(5); c.intellect=stat(4); c.mana=num(UnitPowerMax,'player',0)
   c.baseMana=num(UnitBaseMana,'player')
+  if class=='PALADIN' then c.health=num(UnitHealthMax,'player'); if not c.health then warn(c,'Maximum health unavailable; health-based abilities cannot be calculated.') end end
   local regen,casting=safe(GetManaRegen); c.regen=S.Number(regen) and regen*5 or nil; c.castingRegen=S.Number(casting) and casting*5 or nil
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana'}) do if not S.Number(c[k]) then warn(c,T('Missing live %s; using 0; refresh character data.',k)); c[k]=0 end end
   for _,s in ipairs(data.spells) do c.known[s.id]=known(s.id) end
@@ -159,7 +167,7 @@ function S.Scan()
     end
   end
   c.setEffects=setEffects(data,c.sets)
-  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) elseif class=='PRIEST' then c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) else c.tuningSource='Forever Druid rank data / combat-log model' end
+  if class=='SHAMAN' then c.shamanTuning,c.tuningSource=data.DetectTuning(c) elseif class=='PRIEST' then c.disciplineTuning,c.tuningSource=S.DetectDisciplineTuning(c) elseif class=='DRUID' then c.tuningSource='Forever Druid rank data / combat-log model' end
   c.fingerprint=c.fingerprint..':tuning='..tostring(class=='SHAMAN' and c.shamanTuning or c.disciplineTuning)
   if #c.auras==0 and not c.auraUnavailable then S.baseline=S.Copy(c); S.baseline.classData=data end
   S.live=c; return c
@@ -206,7 +214,7 @@ function S.Context()
   c.warnings=S.Copy(live.warnings)
   if not q.includeBuffs then
     if not baselineValid then warn(c,'Unbuffed baseline unavailable for this gear/talent configuration. Showing live stats; remove buffs then capture baseline.')
-    else c.infusion=false; c.liveFreeCast=false; c.liveInstantCast=false; c.liveNatureGrace=false; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
+    else c.infusion=false; c.liveFreeCast=false; c.liveInstantCast=false; c.liveNatureGrace=false; c.liveHolyInfusion=false; c.liveDivineFavor=false; c.activeSealID=nil; if b.manual and #b.auras>0 then warn(c,'Manual baseline contains auras; verify that no stat buffs remained.') end end
   end
   for k,v in pairs(o.talents) do c.talents[k]=v end
   local old=setEffects(c.classData,b.sets); local new=setEffects(c.classData,b.sets,o.sets)
@@ -221,6 +229,8 @@ function S.Context()
     -- Tidal Mastery is healing-specific, not a generic Nature-school crit aura.
     c.rawCrit=b.crit; c.holyCritDelta=c.talents.tidalMastery or 0; c.holyCritResolved='separate'; c.holyCritReason='Tidal Mastery (healing-specific)'
     c.crit=b.crit+c.holyCritDelta+(c.intellect-b.intellect)/54+((c.talents.thundering or 0)-(b.talents.thundering or 0))
+  elseif c.class=='PALADIN' then
+    S.Paladin.ApplyStats(c,b,old,new,o.stats)
   elseif c.class=='DRUID' then
     c.classData.ApplyStats(c,b,old,new,o.stats)
   else
@@ -233,11 +243,12 @@ function S.Context()
   end
   c.mana=math.max(0,b.mana+(c.intellect-b.intellect)*15)
   if c.class=='DRUID' then c.mana=math.max(0,b.mana+math.max(0,c.intellect-20)*15+math.min(20,c.intellect)-math.max(0,b.intellect-20)*15-math.min(20,b.intellect)+(o.stats.level and (c.baseMana-(b.baseMana or S.Druid.baseMana[b.level])) or 0)) end
+  if c.class=='PALADIN' then c.mana=S.Paladin.Mana(c,b) end
   for _,k in ipairs({'power','crit','mana'}) do if o.stats[k]~=nil then c[k]=o.stats[k] end end
   c.power=math.max(0,c.power); c.crit=S.Clamp(c.crit,0,100)
-  c.manaProc=new.proc; c.cooldownReduction=new.cooldown; c.setEffects=new
+  c.manaProc=c.class=='PALADIN' and (new.healProc or 0) or new.proc; c.cooldownReduction=new.cooldown; c.setEffects=new
   c.regen=(b.regen or 0)+(new.mp5-old.mp5); c.castingRegen=(b.castingRegen or 0)+(new.mp5-old.mp5)
-  if c.class=='DRUID' then c.classData.ApplyRegen(c,b,old,new) end
+  if c.class=='DRUID' or c.class=='PALADIN' then c.classData.ApplyRegen(c,b,old,new) end
   -- The selected snapshot owns both its stats and its API spell values. Even when
   -- the unbuffed request falls back to live data, those live values are consistent.
   -- Power, crit, spirit, intellect and mana overrides do not change fixed costs.
@@ -248,7 +259,7 @@ function S.Context()
   -- Remember temporary effects on the original API snapshot even when
   -- an unbuffed view clears the corresponding effective aura flags.
   c.apiCostTransient=b.liveFreeCast
-  c.apiTimingTransient=b.liveInstantCast or b.liveNatureGrace
+  c.apiTimingTransient=b.liveInstantCast or b.liveNatureGrace or b.liveHolyInfusion
   c.snapshotSource=b==live and 'live' or 'captured baseline'
   -- Keep original inputs distinct from effective simulation values in diagnostics.
   c.detectedStats={}; c.snapshotStats={}
@@ -263,7 +274,7 @@ function S.Context()
 end
 function S.DiagnosticText(c)
   if not c then return L('No character snapshot.') end
-  local lines={'SaritusHealCraft '..L(S.version),T('Client build: %s | interface %s',tostring(c.build),tostring(c.toc)),T('Data: %s',S.dataBuild),T('Class %s | Level %s | race %s | config %s',c.class,tostring(c.level),tostring(c.race),tostring(c.configID))}
+  local lines={'SaritusHealCraft '..L(S.version),T('Client build: %s | interface %s',tostring(c.build),tostring(c.toc)),T('Data: %s',c.classData.dataBuild or S.dataBuild),T('Class %s | Level %s | race %s | config %s',c.class,tostring(c.level),tostring(c.race),tostring(c.configID))}
   for _,k in ipairs({'power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do lines[#lines+1]=k..' = '..tostring(c[k]) end
   local function showInputs(label,values)
     local parts={}; for _,key in ipairs({'level','power','crit','haste','spirit','intellect','mana','regen','castingRegen'}) do
@@ -289,7 +300,7 @@ function S.DiagnosticText(c)
   lines[#lines+1]=L('Set pieces and modeled bonuses:')
   for _,set in ipairs(c.classData.sets) do lines[#lines+1]=T('%s: %s pieces',S.SetName(set),tostring(c.sets[set.key] or 0)) end
   for _,key in ipairs({'hp','spirit','mp5','proc','cooldown'}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
-  local conditions={}; local allowed={}; if c.classData.conditions then for _,a in ipairs(c.classData.conditions) do allowed[a[1]]=true end end; for key,value in pairs(c.conditions or {}) do if value and (c.classData.conditions and allowed[key] or not c.classData.conditions and key~='riptide' and key~='swiftness' and key~='clearcast' and key~='naturegrace' and key~='druidRejuv' and key~='regrowthDirect' and key~='dreamstate') then conditions[#conditions+1]=key end end; table.sort(conditions)
+  local conditions={}; local allowed={}; if c.classData.conditions then for _,a in ipairs(c.classData.conditions) do allowed[a[1]]=true end end; for key,value in pairs(c.conditions or {}) do if value and (c.classData.conditions and allowed[key] or not c.classData.conditions and key~='riptide' and key~='swiftness' and key~='clearcast' and key~='naturegrace' and key~='druidRejuv' and key~='regrowthDirect' and key~='dreamstate' and key~='oath' and key~='holyInfusion' and key~='favor' and key~='libramShock') then conditions[#conditions+1]=key end end; table.sort(conditions)
   lines[#lines+1]=T('Conditional rows: %s | selected conditions: %s',tostring(c.settings.conditional),table.concat(conditions,', '))
   lines[#lines+1]=L('Downranking: 17-level grace, 5% decay, 10% floor (fixed model)')
   if c.class=='SHAMAN' then
@@ -304,6 +315,11 @@ function S.DiagnosticText(c)
     end
     lines[#lines+1]=T("Spirit-based MP5: %s | Omen of Clarity: %s | Clearcasting: %s | Nature's Swiftness: %s | Nature's Grace: %s",tostring(c.spiritRegen),tostring(c.omen),tostring(c.liveFreeCast),tostring(c.liveInstantCast),tostring(c.liveNatureGrace))
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
+  elseif c.class=='PALADIN' then
+    lines[#lines+1]=T('Equipped libram: %s | Base mana: %s | Maximum health: %s',tostring(c.relicID),tostring(c.baseMana),tostring(c.health))
+    lines[#lines+1]=T('Infusion of Light: %s | Divine Favor: %s',tostring(c.liveHolyInfusion),tostring(c.liveDivineFavor))
+    for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end
+    for key,value in pairs(c.itemEffects or {}) do lines[#lines+1]='  '..key..' = '..tostring(value) end
   else
     lines[#lines+1]=T('Discipline tuning: %s | %s',tostring(c.disciplineTuning),L(tostring(c.tuningSource)))
     for _,key in ipairs(c.classData.setKeys or {}) do lines[#lines+1]='  '..key..' = '..tostring((c.setEffects or {})[key]) end

@@ -9,12 +9,13 @@ S.weightMetrics={{'total','Total healing'},{'hps','HPS'},{'hpm','HPM'},{'amount'
 local intCrit={
   PRIEST={5.2,5.5,5.7,6,6.4,6.7,6.9,7.1,7.4,7.9,8.6,9.5,10.2,11.4,12.4,13.1,14.3,15,15.9,17.2,17.9,19,19.8,21,21.9,22.8,23.8,24.8,25.7,26.9,27.9,28.8,29.8,31,31.9,32.9,34,35,36,37.2,38,39.2,40.2,41.5,42.6,43.5,44.8,45.7,46.9,48.1,49,50.3,51.3,52.4,53.8,54.6,55.9,56.8,58.5,59.5},
   SHAMAN={7.8,8.1,8.5,8.5,8.9,9.3,9.6,10,10.4,10.4,11.1,11.8,13,13.7,14.8,15.6,16.3,17.4,18.1,19.3,20,20.7,21.8,22.6,23.7,24.4,25.2,26.3,27,28.2,29.2,30,31.2,31.8,33,34.1,34.8,36,36.6,38.2,38.9,39.7,40.8,41.8,42.9,44.1,44.8,45.9,46.9,48.1,49.3,50,51.5,52.4,53.8,54.3,55.6,57.1,57.8,59.2},
-  DRUID=S.Druid.critInt}
+  DRUID=S.Druid.critInt,PALADIN=S.Paladin.critInt}
 local function clone(c) local x={}; for k,v in pairs(c) do x[k]=v end; return x end
 local function rank(t,k) return (t or {})[k] or 0 end
 local function spiritMP5(spirit) return math.min(1.25*math.max(0,spirit),31.25+.625*math.max(0,spirit)) end
 local function manaInt(i) return math.min(i,20)+15*math.max(0,i-20) end
 local function regenTalent(class,t,e)
+  if class=='PALADIN' then return .15*rank(t,'reverence') end
   local key=class=='PRIEST' and 'meditation' or class=='SHAMAN' and 'mindfulness' or 'reflection'
   return math.min(1,(({[0]=0,.17,.33,.50})[rank(t,key)] or 0)+((e or {}).castingSpirit or 0))
 end
@@ -37,7 +38,7 @@ function S.WeightContext(c)
     x.weightRegenFraction=base>0 and S.Clamp(1-(c.regen-c.castingRegen)/base,0,1) or regenTalent(c.class,c.talents,c.setEffects)
   end
   -- Innervate and one-shot buffs are not sustained for an entire fight.
-  x.weightTimedUnavailable=c.liveFreeCast or c.liveInstantCast or c.liveNatureGrace or c.liveInnervate or c.infusion or (b and not (S.Number(b.regen) and S.Number(b.castingRegen)))
+  x.weightTimedUnavailable=c.liveFreeCast or c.liveInstantCast or c.liveNatureGrace or c.liveInnervate or c.liveHolyInfusion or c.liveDivineFavor or c.infusion or (b and not (S.Number(b.regen) and S.Number(b.castingRegen)))
   return x
 end
 local function attrBuff(c)
@@ -65,7 +66,7 @@ function S.WeightDelta(c,key,n)
       for id,a in pairs(c.api or {}) do x.api[id]={cost=a.cost,cast=S.Number(a.cast) and a.cast*ratio or a.cast} end
     end
   elseif key=='intellect' then
-    local talent=class=='PRIEST' and 'mentalStrength' or class=='SHAMAN' and 'ancestralKnowledge' or 'heart'
+    local talent=class=='PRIEST' and 'mentalStrength' or class=='SHAMAN' and 'ancestralKnowledge' or class=='PALADIN' and 'intellect' or 'heart'
     local d=n*(1+.02*rank(t,talent))*attrBuff(c)
     x.intellect=c.intellect+d
     local manaMultiplier=c.race=='Gnome' and 1.05 or 1
@@ -114,7 +115,7 @@ local function events(r)
   return e
 end
 local function timeApplicable(r,c)
-  return not c.weightTimedUnavailable and not r.condition and r.spell.kind~='dependent' and r.spell.kind~='bounce' and r.spell.kind~='contingency' and S.Number(c.regen) and S.Number(c.castingRegen)
+  return not c.weightTimedUnavailable and not r.condition and not r.noTime and r.spell.kind~='dependent' and r.spell.kind~='bounce' and r.spell.kind~='contingency' and S.Number(c.regen) and S.Number(c.castingRegen)
 end
 local function cycle(r) return math.max(.01,r.occupied,r.cooldown or 0,r.spell.kind=='totem' and (r.duration or 0) or 0) end
 local function regen(c,period)

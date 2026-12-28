@@ -1666,4 +1666,85 @@ end)()
   UnitHealthMax=original.UnitHealthMax; UnitBaseMana=original.UnitBaseMana
   S.live=prev.live; S.baseline=prev.baseline; S.overrides=prev.overrides; S.db=prev.db
 end)()
+-- Level-11 live export, build 71619: test observed inputs and costs/timings
+-- separately from the calculated (not combat-log-measured) heal amounts.
+;(function()
+  local data=S.Paladin
+  local original={UnitClass=UnitClass,UnitRace=UnitRace,UnitLevel=UnitLevel,GetBuildInfo=GetBuildInfo,
+    GetSpellBonusHealing=GetSpellBonusHealing,GetSpellCritChance=GetSpellCritChance,UnitSpellHaste=UnitSpellHaste,
+    UnitStat=UnitStat,UnitPowerMax=UnitPowerMax,UnitHealthMax=UnitHealthMax,UnitBaseMana=UnitBaseMana,GetManaRegen=GetManaRegen,
+    GetInventoryItemID=GetInventoryItemID,GetInventoryItemLink=GetInventoryItemLink,
+    C_Item=C_Item,C_Spell=C_Spell,C_SpellBook=C_SpellBook,C_Traits=C_Traits,C_UnitAuras=C_UnitAuras}
+  local prev={live=S.live,baseline=S.baseline,overrides=S.overrides,db=S.db}
+  S.live=nil; S.baseline=nil; S.overrides={stats={},talents={},sets={}}
+  S.db=S.Copy(S.defaults); S.db.includeBuffs=true; S.db.language='enUS'
+  UnitClass=function() return 'Paladin','PALADIN' end
+  UnitRace=function() return 'Untoter','Scourge' end
+  UnitLevel=function() return 11 end
+  GetBuildInfo=function() return '1.60.1','71619','',16001 end
+  GetSpellBonusHealing=function() return 80 end
+  GetSpellCritChance=function() return 14.942500114441 end
+  UnitSpellHaste=function() return 14.999992370605 end
+  UnitStat=function(_,i) local v=i==4 and 25 or 39; return v,v end
+  UnitPowerMax=function() return 300 end
+  UnitHealthMax=function() return 833 end
+  UnitBaseMana=function() return 205 end
+  GetManaRegen=function() return 58.75500202179/5,10.004999637604/5 end
+  local items={[1]=4368,[4]=6125,[5]=3283,[6]=2851,[7]=3473,[8]=250620,[9]=2853,[10]=3472,[15]=2310,[16]=6214}
+  GetInventoryItemID=function(_,slot) return items[slot] end
+  GetInventoryItemLink=function(_,slot) return items[slot] and ('item:'..items[slot]) end
+  C_Item={GetItemInfo=function() return 'Item' end}
+  local learned={[635]=true,[639]=true,[633]=true,[20271]=true}
+  local costs={[635]=35,[639]=60,[20271]=12}
+  C_SpellBook={IsSpellKnown=function(id) return learned[id]==true end}
+  local talents={{25956,'Verbessertes Richturteil',1},{20060,'Abwehr',5},
+    {20257,'Göttliche Weisheit',0},{1311074,'Gesegnetes Richturteil',0},{429144,'Reinigende Macht',0},
+    {20205,'Göttliche Stärke',0}}
+  C_Spell={
+    GetSpellName=function(id) for _,v in ipairs(talents) do if v[1]==id then return v[2] end end end,
+    GetSpellInfo=function(id) return {castTime=(id==635 or id==639) and 2174 or 0} end,
+    GetSpellPowerCost=function(id) if costs[id] then return {{type=0,cost=costs[id]}} end end}
+  C_Traits={GetConfigInfo=function() return {treeIDs={12}} end,GetTreeNodes=function() return {1,2,3,4,5,6} end,
+    GetNodeInfo=function(_,id) return {activeRank=talents[id][3],activeEntry={entryID=id}} end,
+    GetEntryInfo=function(_,id) return {definitionID=id} end,
+    GetDefinitionInfo=function(id) return {spellID=talents[id][1]} end}
+  local auras={{spellId=1229741,name='Lagervorteile'},{spellId=22888,name='Schlachtruf der Drachentöter'},{spellId=16609,name='Segen des Kriegshäuptlings'}}
+  C_UnitAuras={GetAuraDataByIndex=function(_,i) return auras[i] end}
+  local live=S.Scan()
+  ok(live and live.classData==data and live.race=='Scourge' and live.level==11)
+  for _,key in ipairs({'intellect','sanctified','purifying'}) do
+    ok(live.talentSeen[key] and live.talents[key]==0,'recognized unlearned Forever talent '..key)
+  end
+  near(live.talents.improvedJudgement,1)
+  near(data.baseMana[11],205)
+  local c=S.Context(); near(c.power,80); near(c.crit,14.942500114441); near(c.haste,14.999992370605)
+  near(c.mana,300); near(c.health,833); near(c.baseMana,205); near(c.regen,58.75500202179)
+  near(c.castingRegen,10.004999637604)
+  ok(c.useAPICost and c.useAPITiming and not c.baselineValid)
+  local rows={}
+  for _,r in ipairs(S.Rows(c,'single')) do rows[r.spell.id]=r end
+  for _,id in ipairs({635,639}) do
+    local r=rows[id]; ok(r.eligible and r.costSource=='client' and r.castSource=='client')
+    near(r.cost,costs[id]); near(r.cast,2.174)
+    ok(S.ModelMismatch(r,c)==nil,'observed low-level Holy Light timing and cost')
+    near(r.amount,(r.min+r.max)/2*(1+c.crit/200)); near(r.hpm,r.amount/r.cost)
+  end
+  local loh=rows[633]; ok(loh.eligible); near(loh.amount,833); near(loh.cost,300)
+  ok(loh.hpm==nil and not loh.standard)
+  ok(not rows[647].eligible and not rows[19750].eligible and not rows[1311606].eligible)
+  ok(rows[20271]==nil,'ordinary non-healing Judgement is not listed')
+  -- Test the same localized nodes once trained; Divine Strength must not
+  -- accidentally be identified as Divine Intellect, even with no spell names.
+  talents[3][3]=3; talents[4][3]=2; talents[5][3]=1; talents[6][3]=5
+  C_Spell.GetSpellName=function() end
+  live=S.Scan()
+  near(live.talents.intellect,3); near(live.talents.sanctified,2); near(live.talents.purifying,1)
+  C_Traits.GetDefinitionInfo=function(id) return {spellID=0,overrideName=talents[id][2]} end
+  -- Name-only fallback should match the official German names.
+  live=S.Scan()
+  near(live.talents.intellect,3); near(live.talents.sanctified,2); near(live.talents.purifying,1)
+  for k,v in pairs(original) do _G[k]=v end
+  UnitHealthMax=original.UnitHealthMax; UnitBaseMana=original.UnitBaseMana
+  S.live=prev.live; S.baseline=prev.baseline; S.overrides=prev.overrides; S.db=prev.db
+end)()
 print('PASS: '..n..' assertions (engine, character scanner, mocked UI, combat guard)')

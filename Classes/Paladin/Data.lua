@@ -24,7 +24,7 @@ family('greaterWisdom','Greater Blessing of Wisdom','resource',0,0,{{25894,54,23
 family('sealWisdom','Seal of Wisdom','resource',0,0,{{20166,38,125,55},{20356,48,160,71},{20357,58,200,90}},{duration=30})
 family('cleanse','Cleanse','direct',0,0,{{4987,42,0,200}},{setOnly=true})
 P.talents={
- {'intellect','Divine Intellect',5,{20205,20206,20207,20209,20208},'Göttlicher Intellekt'},
+ {'intellect','Divine Intellect',5,{20257},'Göttliche Weisheit'},
  {'healingLight','Healing Light',3,{20237,20238,20239},'Heilendes Licht'},
  {'reverence','Reverence',2,{1310899},'Andacht'},
  {'illumination','Illumination',5,{20210,20212,20213,20214,20215},'Illumination'},
@@ -41,8 +41,8 @@ P.talents={
  {'bulwark',"Templar's Bulwark",1,{1311015},'Bollwerk des Templers'},
  {'sacredDuty','Sacred Duty',2,{31848,31849},'Heilige Pflicht'},
  {'spiritualFocus','Spiritual Focus',5,{20224,20225,20330,20331,20332},'Spiritueller Fokus'},
- {'sanctified','Sanctified Judgement',3,{},'Geheiligtes Richturteil'},
- {'purifying','Purifying Power',2,{},'Läuternde Macht'},
+ {'sanctified','Sanctified Judgement',3,{1311074},'Gesegnetes Richturteil'},
+ {'purifying','Purifying Power',2,{429144},'Reinigende Macht'},
 }
 P.setKeys={'shockCD','hlCast','hastePct','judgementRefund','healProc','spellCrit','lohCD','judgementHeal','cleanseHeal'}
 P.sets={

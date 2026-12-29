@@ -64,7 +64,6 @@ S.translations.deDE={
   ["Average total (healing + absorption)"]="Ø Gesamtwirkung (Heilung + Absorption)",
   ["BASELINE UNAVAILABLE"]="BASISWERTE NICHT VERFÜGBAR",
   ["Balanced"]="Ausgewogen",
-  ["Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders."]="Ausgewogen = geometrisches Mittel aus HPS/max. HPS und HPM/max. HPM. Kostenlose, nicht erlernte und bedingte Zauber sowie Volksfähigkeiten mit langer Abklingzeit zählen nicht zu den normalen Spitzenwerten.",
   ["Base coefficient"]="Basiskoeffizient",
   ["Base mana per pulse; full duration assumed"]="Basismana pro Puls; volle Dauer angenommen",
   ["Base mean (with modeled level growth)"]="Basisdurchschnitt (inkl. modelliertem Stufenanstieg)",

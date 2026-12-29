@@ -107,7 +107,7 @@ Use the spell-group buttons to compare similar healing abilities. Both charts sh
 
 A short cast, a smaller heal or a shield can be useful even when it is mathematically dominated by a different kind of heal. Free, long-cooldown emergency, conditional and unlearned rows do not compete for normal performance leaders. As before, Healing Stream Totem and Tranquility are included in their dedicated Totems and Channel groups, not in the ordinary All ranking, because their delivery differs from ordinary casts. Swiftmend is excluded from unconditional performance leaders because it requires a HoT on the target. For other Druid HoTs, use delivery HPS to distinguish the healing delivered over their duration from the potential generated per cast.
 
-The summary identifies the highest HPS, highest HPM and a balanced option. The balanced result weights relative HPS and HPM equally using their geometric mean.
+The compact Performance leaders section shows the highest HPS, highest HPM and a balanced option for the selected spell group and target counts. The balanced result weights relative HPS and HPM equally using their geometric mean.
 
 ### Efficiency breakpoints
 

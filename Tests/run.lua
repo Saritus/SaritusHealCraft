@@ -1722,7 +1722,40 @@ end
           ok(not buttons[S.DisplaySpellName(spell.id,spell.name)],'no individual spell selector')
         end
       end
+      local function checkCompactLeaders()
+        local selected={}
+        for _,r in ipairs(S.Rows(c,'combined')) do
+          if S.db.targetCounts:find(tostring(r.targets),1,true) then selected[#selected+1]=r end
+        end
+        local h,m,b=S.Leaders(selected,S.UI.category)
+        local textAfterHeader={}
+        local header
+        for _,widget in ipairs(S.UI.pool.items.text or {}) do
+          if widget:IsShown() then
+            local value=widget.label:GetText()
+            if value==S.L('Performance leaders') then
+              header=widget
+            elseif header then textAfterHeader[#textAfterHeader+1]=widget end
+          end
+        end
+        if not h then
+          ok(not header,'empty chart has no performance leaders')
+          return
+        end
+        ok(header and #textAfterHeader==9,'exactly three leader rows, no group summaries or footer')
+        local expected={
+          S.L('Highest HPS'),rowLabel(h),S.DisplayFmt(h.hps),
+          S.L('Highest HPM'),rowLabel(m),S.DisplayFmt(m.hpm,2),
+          S.L('Balanced'),rowLabel(b),S.DisplayFmt(b.hps)..' HPS / '..S.DisplayFmt(b.hpm,2)..' HPM'
+        }
+        for i,value in ipairs(expected) do
+          ok(textAfterHeader[i].label:GetText()==value,'compact leader value '..class..' '..lang..' '..i)
+        end
+        local lastY=-textAfterHeader[9].point[5]+textAfterHeader[9]:GetHeight()
+        near(S.UI.content:GetHeight(),math.max(lastY+14,S.UI.scroll:GetHeight()),'no trailing summary space')
+      end
       buttonsMatch(true)
+      checkCompactLeaders()
       -- Check scatter group membership for each class, including HoTs,
       -- hybrids, chain spells and normally separate support heals.
       for _,g in ipairs(definitions) do
@@ -1736,7 +1769,12 @@ end
           byLabel[dot.hoverText]=nil
         end end
         ok(next(byLabel)==nil,'scatter group is incomplete: '..g.key)
+        checkCompactLeaders()
       end
+      -- A target-count change must also update the compact summary.
+      click('All')
+      S.db.targetCounts='1'; S.UI:Render(true); checkCompactLeaders()
+      S.db.targetCounts='2'; S.UI:Render(true); checkCompactLeaders()
       click('Efficiency breakpoints'); buttonsMatch(false)
       S.db.targetCounts='2'
       for _,g in ipairs(definitions) do

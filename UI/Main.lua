@@ -342,9 +342,16 @@ function U:Analysis(c,w)
     else
       y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Hover for spell name; click for details.')
     end
-    y=section(p,y,w,'Performance leaders'); for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do if a[2] then text(p,0,y,160,24,a[1],C.muted); text(p,170,y,w-360,24,label(a[2]),C.accent,13); text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT'); y=y+26 end end
-    for _,group in ipairs(groups) do local ch,cm=S.Leaders(rows,group.key); if ch then text(p,0,y,w,22,L(group.label)..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end
-    return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
+    y=section(p,y,w,'Performance leaders')
+    for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do
+      if a[2] then
+        text(p,0,y,160,24,a[1],C.muted)
+        text(p,170,y,w-360,24,label(a[2]),C.accent,13)
+        text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT')
+        y=y+26
+      end
+    end
+    return y
   end
   if #groups==0 then return note(p,y,w,'No eligible paid spells for breakpoint analysis.',C.warn) end
   if not available[self.breakGroup] then self.breakGroup=groups[1].key end

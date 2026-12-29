@@ -1,6 +1,6 @@
 local _, S=...
 local W=S.W; local C=W.color; local L,T=S.L,S.T
-local U={tab='Spells',search='',category=nil,breakFamily='greater',chartViews={}}; S.UI=U
+local U={tab='Spells',search='',category=nil,breakGroup='standard',chartViews={}}; S.UI=U
 local function F(v,d) return S.DisplayFmt(v,d) end
 local function label(r) return S.RowName(r)..' R'..r.rank..(S.RowVariant(r) and ' ('..S.RowVariant(r)..')' or '')..(r.spell.multi and ' ×'..r.targets or '') end
 local function refresh() if U.frame and U.frame:IsShown() then U:Render() end end
@@ -62,7 +62,7 @@ function U:Render(resetScroll,viewportOnly)
   if self.rendering then return end; self.rendering=true
   local c=S.Context(); if not c then self.rendering=false; return end
   -- Ordinary redraws invalidate the breakpoint sweep (stats, talents and
-  -- selected family may have changed). A viewport-only redraw reuses it.
+  -- selected group may have changed). A viewport-only redraw reuses it.
   if not viewportOnly then self.breakpointCache=nil end
   local scroll=self.scroll; local old=scroll:GetVerticalScroll(); self.activeChart=nil; W.Reset(self.pool)
   local w=math.max(720,self.frame:GetWidth()-44); self.content:SetWidth(w)
@@ -134,7 +134,7 @@ function U:Spells(c,w)
   y=y+8; y=note(p,y,w,L('Average = expected total including crits; [A] = absorption, [+self] = self-healing. HPS = potential per occupied cast second; Mana and HPM use net expected cost. * = conditional or refund/proc. Gray = unlearned. Click a row for details.')..(c.class=='SHAMAN' and L(' Totems use full duration; see delivery HPS and separate Totem analysis.') or c.class=='DRUID' and L(' Swiftmend requires the shown existing HoT; Tranquility is compared separately.') or ''));
   text(p,0,y,w,20,T('%d rows • %d before filters • zero-cost and unlearned spells are excluded from performance leaders',#rows,#all),C.muted,11); return y+24
 end
--- Each graph/category/spell family retains its own session viewport.
+-- Each graph/group retains its own session viewport.
 function U:ChartView(key)
   if not self.chartViews[key] then self.chartViews[key]={zoom=1,x=0,y=0} end
   return self.chartViews[key]
@@ -291,34 +291,35 @@ function U:SpellLegend(p,w,y,c,rows)
   end
   return y+(col>0 and 24 or 0)+4
 end
+local function groupButtons(p,w,y,groups,selected,selectGroup,allowAll)
+  local x=0
+  local function add(name,key)
+    local bw=math.min(w,math.max(90,#L(name)*7+18))
+    if x+bw>w then x=0; y=y+30 end
+    W.Button(p,x,y,bw,25,name,function() selectGroup(key) end,selected==key)
+    x=x+bw+6
+  end
+  if allowAll then add('All',nil) end
+  for _,group in ipairs(groups) do add(group.label,group.key) end
+  return y+34
+end
 function U:Analysis(c,w)
   local p=self.pool; local rows=S.Rows(c,'combined')
   local y,counts=self:ViewControls(w,self:StatStrip(c,w),S.db.graph~='breakpoints' and rows or nil)
   W.Button(p,0,y,166,26,'HPS vs HPM',function() opt('graph','frontier') end,S.db.graph=='frontier'); W.Button(p,172,y,166,26,'Efficiency breakpoints',function() opt('graph','breakpoints') end,S.db.graph=='breakpoints'); W.Button(p,344,y,166,26,'Stat Weights',function() opt('graph','weights') end,S.db.graph=='weights'); y=y+35
   if S.db.graph=='weights' then return self:Weights(c,w,y,counts) end
+  local groups=S.AnalysisGroups(rows)
+  local available={}; for _,group in ipairs(groups) do available[group.key]=true end
   if S.db.graph=='frontier' then
+    -- Group availability depends on learned eligible spells, not on the
+    -- selected target counts; empty intersections keep the group selected.
     rows=matchingRows(rows,counts)
     local view=counts=='1' and 'single' or counts:find('1',1,true) and 'combined' or 'multi'
-    local cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'},{'Bounce','bounce'}} or {{'All',nil},{'Multi','multi'},{'HoT','hot'},{'Channel','channel'},{'Bounce','bounce'}}
-    if c.class=='SHAMAN' then cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Chain','chain'},{'Totem','totem'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
-    if c.class=='DRUID' then cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Hybrid','hybrid'},{'Channel','channel'}} or {{'All',nil},{'HoT','hot'},{'Channel','channel'}} end
-    if view=='combined' then
-      cats={{'All',nil},{'Direct','direct'},{'HoT','hot'}}
-      if c.class=='SHAMAN' then
-        cats[#cats+1]={'Chain','chain'}; cats[#cats+1]={'Totem','totem'}
-      elseif c.class=='DRUID' then
-        cats[#cats+1]={'Hybrid','hybrid'}; cats[#cats+1]={'Channel','channel'}
-      else
-        cats[#cats+1]={'Channel','channel'}; cats[#cats+1]={'Absorb','absorb'}
-        cats[#cats+1]={'Bounce','bounce'}; cats[#cats+1]={'Multi','multi'}
-      end
-    end
-    if c.class=='PALADIN' then cats={{'All',nil},{'Direct','direct'},{'Multi','multi'}} end
-    local valid=false; for _,a in ipairs(cats) do if a[2]==self.category then valid=true end end; if not valid then self.category=nil end
+    if self.category and not available[self.category] then self.category=nil end
     local good={}; for _,r in ipairs(rows) do if S.AnalysisMatch(r,self.category) then good[#good+1]=r end end
-    local x=0; for _,a in ipairs(cats) do local cat=a[2]; if x+95>w then x=0; y=y+30 end; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
+    y=groupButtons(p,w,y,groups,self.category,function(key) U.category=key; refresh() end,true)
     local f,dom=S.Frontier(good,self.category); local h,m,b=S.Leaders(good,self.category)
-    if not h then return note(p,y,w,'No eligible paid spells in this category. Try another category.',C.warn) end
+    if not h then return note(p,y,w,'No eligible paid spells in this group for the selected target counts.',C.warn) end
     local key=c.class..':'..counts..':frontier:'..(self.category or 'all')
     local top=y; local gx=52; local gy=y+18; local gw=w-80; local gh=250
     local mx=math.max(1,math.ceil(m.hpm*1.1)); local my=math.max(100,math.ceil(h.hps*1.1/100)*100)
@@ -342,72 +343,76 @@ function U:Analysis(c,w)
       y=note(p,y,w,'Teal = efficiency frontier; gray = dominated. Hover for spell name; click for details.')
     end
     y=section(p,y,w,'Performance leaders'); for _,a in ipairs({{'Highest HPS',h,F(h.hps)},{'Highest HPM',m,F(m.hpm,2)},{'Balanced',b,b and (F(b.hps)..' HPS / '..F(b.hpm,2)..' HPM') or ''}}) do if a[2] then text(p,0,y,160,24,a[1],C.muted); text(p,170,y,w-360,24,label(a[2]),C.accent,13); text(p,w-185,y,185,24,a[3],C.text,12,'RIGHT'); y=y+26 end end
-    for _,a in ipairs(cats) do local cat=a[2]; if cat then local ch,cm=S.Leaders(rows,cat); if ch then text(p,0,y,w,22,L(a[1])..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end end
+    for _,group in ipairs(groups) do local ch,cm=S.Leaders(rows,group.key); if ch then text(p,0,y,w,22,L(group.label)..': HPS '..label(ch)..' | HPM '..label(cm),C.muted,11); y=y+22 end end
     return note(p,y+8,w,'Balanced = geometric mean of HPS/max HPS and HPM/max HPM. Free, long-cooldown racial, unlearned and conditional rows do not compete for normal leaders.')
   end
-  local families,seen,scenarios={},{},{}
-  for _,r in ipairs(rows) do if r.standard then
-    local family=r.spell.key
-    if not seen[family] then
-      seen[family]=r; families[#families+1]={family,S.RowName(r)}
-      scenarios[family]={list={},byKey={}}
-    end
-    local group=scenarios[family]; local id=S.ScenarioKey(r)
-    if not group.byKey[id] then group.byKey[id]=r; group.list[#group.list+1]=r end
-  end end
-  if #families==0 then return note(p,y,w,'No eligible paid spells for breakpoint analysis.',C.warn) end
-  if not seen[self.breakFamily] then self.breakFamily=families[1][1] end
-  local x=0
-  for _,a in ipairs(families) do
-    local group=scenarios[a[1]]
-    local name=#group.list==1 and a[2] or S.DisplaySpellName(seen[a[1]].spell.id,seen[a[1]].name)
-    local bw=math.min(w,math.max(122,#name*7+16)); if x+bw>w then x=0; y=y+30 end
-    local key=a[1]; W.Button(p,x,y,bw,25,name,function() U.breakFamily=key; refresh() end,self.breakFamily==key); x=x+bw+6
-  end
-  y=y+34
-  local group=scenarios[self.breakFamily]
+  if #groups==0 then return note(p,y,w,'No eligible paid spells for breakpoint analysis.',C.warn) end
+  if not available[self.breakGroup] then self.breakGroup=groups[1].key end
+  y=groupButtons(p,w,y,groups,self.breakGroup,function(key) U.breakGroup=key; refresh() end,false)
+  local scenarios,byKey=S.BreakpointScenarios(rows,self.breakGroup)
   self.breakScenario=self.breakScenario or {}
-  local familyKey=c.class..':'..self.breakFamily
-  local selection=self.breakScenario[familyKey]
-  if not group.byKey[selection] then selection=S.ScenarioKey(group.list[1]); self.breakScenario[familyKey]=selection end
-  local representative=group.byKey[selection]
-  if #group.list>1 then
-    x=0
-    for _,r in ipairs(group.list) do
-      local id=S.ScenarioKey(r)
-      local name='×'..r.targets
-      if r.targetScenario and r.targetScenario.selfMode=='extra' then name=name..L(' [+self]')
-      elseif r.targetScenario and r.targetScenario.selfMode=='included' then name=name..L(' [Oracle]') end
+  local groupKey=c.class..':'..self.breakGroup
+  local selection=self.breakScenario[groupKey]
+  if not byKey[selection] then selection=scenarios[1].key; self.breakScenario[groupKey]=selection end
+  local chosen=byKey[selection]
+  if #scenarios>1 then
+    local x=0
+    for _,scenario in ipairs(scenarios) do
+      local id=scenario.key
+      local name='×'..scenario.targets
+      if scenario.selfMode=='extra' then name=name..L(' [+self]')
+      elseif scenario.selfMode=='included' then name=name..L(' [Oracle]') end
       local bw=math.max(55,#name*7+16); if x+bw>w then x=0; y=y+29 end
-      W.Button(p,x,y,bw,24,name,function() U.breakScenario[familyKey]=id; refresh() end,selection==id); x=x+bw+6
+      W.Button(p,x,y,bw,24,name,function() U.breakScenario[groupKey]=id; refresh() end,selection==id); x=x+bw+6
     end
     y=y+32
   end
-  local key=c.class..':breakpoints:'..self.breakFamily..':'..selection
-  local targets=representative.targetScenario or representative.targets
+  local key=c.class..':breakpoints:'..self.breakGroup..':'..selection
   local cached=self.breakpointCache
   if not cached or cached.key~=key then
-    local family,breaks,limit=S.Breakpoints(c,self.breakFamily,nil,targets)
+    local family,breaks,limit=S.GroupBreakpoints(c,self.breakGroup,nil,selection,rows)
     cached={key=key,family=family,breaks=breaks,limit=limit}; self.breakpointCache=cached
   end
   local family,breaks,limit=cached.family,cached.breaks,cached.limit
   if #family==0 then return note(p,y,w,'No eligible ranks.',C.warn) end
-  local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1; local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
+  local top=y; local gx,gy,gw,gh=52,y+18,w-80,260; local maxY=1
+  local palette={{.47,.76,.66,1},{.45,.65,.90,1},{.86,.68,.38,1},{.75,.54,.85,1},{.88,.5,.5,1},{.55,.75,.45,1}}
   local cx=S.Copy(c)
-  local function value(s,hp) cx.power=hp; return S.Calculate(s,cx,targets,false).hpm or 0 end
-  local function rankName(s) return label(S.Calculate(s,c,targets,false)) end
-  for _,v in ipairs(family) do maxY=math.max(maxY,value(v.s,limit)) end; maxY=math.ceil(maxY*1.1)
+  local function value(v,hp) cx.power=hp; return S.RecalculateRow(v.row,cx).hpm or 0 end
+  local mixed=false
+  for _,v in ipairs(family) do
+    mixed=mixed or v.s.key~=family[1].s.key
+    maxY=math.max(maxY,value(v,limit),value(v,0))
+  end
+  local function colorFor(v,i)
+    return S.db.spellColors and mixed and self:SpellColor(c.class,v.s) or palette[(i-1)%#palette+1]
+  end
+  maxY=math.ceil(maxY*1.1)
   local plot=self:Plot(p,key,gx,gy,gw,gh,limit,maxY,0,1)
+  -- Sample all curves on the visible domain. Include detected transitions
+  -- so the highlighted maximum follows cross-spell changes at their locations.
+  local samples,optimal={},{}
+  for j=0,48 do samples[#samples+1]=plot.xmin+(plot.xmax-plot.xmin)*j/48 end
+  for _,b in ipairs(breaks) do
+    if b.power>plot.xmin and b.power<plot.xmax then samples[#samples+1]=b.power end
+  end
+  table.sort(samples)
   for i,v in ipairs(family) do
-    local color=palette[(i-1)%#palette+1]; local prevX=plot.xmin; local prevY=value(v.s,prevX)
-    -- Re-sample the visible X range, so zooming shows detail rather than stretched lines.
-    for j=1,48 do
-      local hp=plot.xmin+(plot.xmax-plot.xmin)*j/48; local hpm=value(v.s,hp)
-      plot:Segment(prevX,prevY,hp,hpm,color,1.7); prevX,prevY=hp,hpm
+    local color=colorFor(v,i); local prevX,prevY
+    for j,hp in ipairs(samples) do
+      local hpm=value(v,hp); optimal[j]=math.max(optimal[j] or 0,hpm)
+      if prevX and hp>prevX then plot:Segment(prevX,prevY,hp,hpm,color,1.7) end
+      prevX,prevY=hp,hpm
     end
-    local hpm=value(v.s,c.power)
-    if plot:Contains(c.power,hpm) then
-      local px,py=plot:Point(c.power,hpm); W.Dot(p,px,py,7,color,rankName(v.s)..' HPM '..F(hpm,3))
+  end
+  for j=2,#samples do
+    if samples[j]>samples[j-1] then plot:Segment(samples[j-1],optimal[j-1],samples[j],optimal[j],C.text,2.7) end
+  end
+  for i,v in ipairs(family) do
+    local r=S.RecalculateRow(v.row,c); local hpm=r.hpm
+    if hpm and plot:Contains(c.power,hpm) then
+      local px,py=plot:Point(c.power,hpm)
+      W.Dot(p,px,py,7,colorFor(v,i),label(r)..' HPM '..F(hpm,3),function() U:Details(r,c) end)
     end
   end
   if c.power>=plot.xmin and c.power<=plot.xmax then
@@ -415,9 +420,18 @@ function U:Analysis(c,w)
   end
   text(p,0,top,w,16,'HPM',C.muted,10); y=gy+gh+30
   text(p,0,y,w,20,T('Current healing power: %s  |  Healing power on X-axis; HPM on Y-axis',F(c.power)),C.muted,11,'CENTER'); y=y+26
-  for i,v in ipairs(family) do local color=palette[(i-1)%#palette+1]; W.Rect(p,0,y+8,10,10,color); text(p,18,y,w-120,24,rankName(v.s),C.text,12); text(p,w-105,y,105,24,F(value(v.s,c.power),3)..' HPM',C.text,12,'RIGHT'); y=y+24 end
-  y=section(p,y+8,w,'Optimal rank transitions (same spell family)'); for i,b in ipairs(breaks) do text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.RowName(S.Calculate(b.spell,c,targets,false)),b.spell.rank),C.accent,12); y=y+24 end
-  return note(p,y,w,T('Calculated for %d healing targets using the selected scenario and full effect duration. Very narrow rank transitions may be missed by numerical sampling.',representative.targets))
+  W.Rect(p,0,y+10,14,3,C.text); text(p,20,y,w-20,24,'Highest HPM in this group',C.text,12); y=y+25
+  for i,v in ipairs(family) do
+    local r=S.RecalculateRow(v.row,c)
+    W.Rect(p,0,y+8,10,10,colorFor(v,i)); text(p,18,y,w-120,24,label(r),C.text,12)
+    text(p,w-105,y,105,24,F(r.hpm,3)..' HPM',C.text,12,'RIGHT'); y=y+24
+  end
+  y=section(p,y+8,w,'Optimal spell and rank transitions')
+  for i,b in ipairs(breaks) do
+    local r=S.RecalculateRow(b.row,c)
+    text(p,0,y,w,24,T('%s healing power -> %s rank %d',i==1 and L('From 0') or L('At ~')..F(b.power,1),S.RowName(r),b.spell.rank),C.accent,12); y=y+24
+  end
+  return note(p,y,w,T('Calculated for %d healing targets using the selected scenario and full effect duration. Very narrow rank transitions may be missed by numerical sampling.',chosen.targets))
 end
 -- A single score scale represents absolute improvement, not a row-normalized percentage.
 local function compactNumber(v,digits)
@@ -547,7 +561,7 @@ function U:Settings(c,w)
     end,S.db.language==id)
   end
   y=y+34; y=note(p,y,w,'Automatic follows the game client. Choose a language to override it; changes apply immediately.')
-  local opts={{'minimap','Show minimap launcher'},{'spellColors','Color spells in HPS vs HPM'}}
+  local opts={{'minimap','Show minimap launcher'},{'spellColors','Color spells in analysis charts'}}
   for _,a in ipairs(opts) do local k=a[1]; text(p,0,y,w-110,26,a[2]); W.Button(p,w-100,y,100,25,S.db[k] and 'On' or 'Off',function() S.db[k]=not S.db[k]; if k=='minimap' and S.minimap then S.minimap:SetShown(S.db.minimap) end; refresh() end,S.db[k]); y=y+30 end
   text(p,0,y,w-110,25,'Window scale (0.7–1.3)'); W.Edit(p,w-100,y,100,25,tostring(S.db.scale):gsub('%.',S.Language()=='deDE' and ',' or '.'),function(v) local n=S.ParseNumber(v); if S.Number(n) then S.db.scale=S.Clamp(n,.7,1.3); U.frame:SetScale(S.db.scale); refresh() end end); y=y+32
   W.Button(p,0,y,140,25,'Reset window',function() U.frame:ClearAllPoints(); U.frame:SetPoint('CENTER'); U.frame:SetSize(930,650); U.frame:SetScale(1); S.db.width=930;S.db.height=650;S.db.scale=1;S.db.point='CENTER';S.db.relativePoint='CENTER';S.db.x=0;S.db.y=0;refresh() end); y=y+38

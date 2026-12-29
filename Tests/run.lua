@@ -194,10 +194,10 @@ end
 S.UI.tab='Settings'; S.UI:Render(true)
 local texts=visibleText(S.UI.pool,'text'); local buttons=visibleText(S.UI.pool,'button')
 for _,name in ipairs({'Highest ranks only','Hide unlearned spells','Group spell families','Hide dominated ranks','Include live buffs','Show activated-condition rows'}) do ok(not texts[name],'no duplicate setting: '..name) end
-ok(texts['Show minimap launcher'] and texts['Window scale (0.7–1.3)'] and texts['Color spells in HPS vs HPM'],'global display settings retained')
+ok(texts['Show minimap launcher'] and texts['Window scale (0.7–1.3)'] and texts['Color spells in analysis charts'],'global display settings retained')
 ok(S.db.spellColors==false,'preserve original chart colors by default')
 do
-local colorSetting=texts['Color spells in HPS vs HPM']
+local colorSetting=texts['Color spells in analysis charts']
 local function settingToggle(textWidget)
   for _,widget in ipairs(S.UI.pool.items.button or {}) do
     if widget:IsShown() and widget.point and widget.point[5]==textWidget.point[5] and (widget.label:GetText()=='Off' or widget.label:GetText()=='On') then return widget end
@@ -205,7 +205,7 @@ local function settingToggle(textWidget)
 end
 local colorToggle=settingToggle(colorSetting); ok(colorToggle and colorToggle.label:GetText()=='Off','setting toggle')
 colorToggle.scripts.OnClick(); ok(S.db.spellColors); S.LoadSettings(); ok(S.db.spellColors,'persisted color preference')
-settingToggle(visibleText(S.UI.pool,'text')['Color spells in HPS vs HPM']).scripts.OnClick(); ok(not S.db.spellColors)
+settingToggle(visibleText(S.UI.pool,'text')['Color spells in analysis charts']).scripts.OnClick(); ok(not S.db.spellColors)
 end
 ok(buttons['Copy diagnostics'] and buttons['Copy all spell data'] and not buttons['Copy visible spell data'],'consolidated exports')
 buttons['Copy all spell data'].scripts.OnClick(); ok(S.UI.copyFrame:IsShown()); local exported=S.UI.copyFrame.edit:GetText(); ok(exported:find('Greater Heal',1,true) and exported:find('Prayer of Healing',1,true),'all-view export retained'); S.UI.copyFrame:Hide()
@@ -332,8 +332,8 @@ setCursor(.5,.5); wheel(-1); near(S.UI:ChartView(key).zoom,1)
 ctrl=false; S.UI.scroll:SetVerticalScroll(100); wheel(1); near(S.UI.scroll:GetVerticalScroll(),48); near(S.UI:ChartView(key).zoom,1)
 ctrl=true; cursorX,cursorY=0,0; wheel(-1); near(S.UI.scroll:GetVerticalScroll(),100); near(S.UI:ChartView(key).zoom,1)
 setCursor(.5,.5); wheel(1); near(S.UI:ChartView(key).zoom,2)
-local originalBreakpoints=S.Breakpoints; local sweepCalls=0
-S.Breakpoints=function(...) sweepCalls=sweepCalls+1; return originalBreakpoints(...) end
+local originalBreakpoints=S.GroupBreakpoints; local sweepCalls=0
+S.GroupBreakpoints=function(...) sweepCalls=sweepCalls+1; return originalBreakpoints(...) end
 S.db.graph='breakpoints'; S.UI:Render(); ok(not S.UI.rendering); near(sweepCalls,1)
 local breakKey=S.UI.activeChart.key; ok(breakKey~=key); near(S.UI:ChartView(breakKey).zoom,1)
 noChartButtons(); setCursor(.5,.5); wheel(1); near(S.UI:ChartView(breakKey).zoom,2); visibleLinesWithinPlot()
@@ -347,7 +347,7 @@ S.db.graph='frontier'; S.UI:Render(); near(S.UI:ChartView(key).zoom,2); setCurso
 setCursor(.5,.5); wheel(1); held='MiddleButton'; chartArea().scripts.OnMouseDown(chartArea(),held); ok(S.UI.chartDrag)
 S.UI.frame:Hide(); ok(not S.UI.chartDrag); held=nil; S.UI.frame:Show()
 setCursor(.5,.5); wheel(-1)
-S.db.graph='breakpoints'; S.UI:Render(); near(S.UI:ChartView(breakKey).zoom,1); near(sweepCalls,2,'normal render invalidates sweep'); S.Breakpoints=originalBreakpoints
+S.db.graph='breakpoints'; S.UI:Render(); near(S.UI:ChartView(breakKey).zoom,1); near(sweepCalls,2,'normal render invalidates sweep'); S.GroupBreakpoints=originalBreakpoints
 IsControlKeyDown,GetCursorPosition,IsAltKeyDown,IsMouseButtonDown=oldCtrl,oldCursor,oldAlt,oldMouse
 -- Spell family colors do not change the underlying coordinates or point sizes.
 local oldKnown=S.live.known; S.live.known=S.Copy(oldKnown); S.live.known[139]=true; S.live.known[10929]=true
@@ -827,7 +827,7 @@ for _,class in ipairs({'PRIEST','SHAMAN','DRUID','PALADIN'}) do
   ok(rankTransition,'German rank transition')
   S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button')
   ok(langButtons['Diagnose kopieren'] and langButtons['Alle Zauberdaten kopieren'])
-  ok(visibleText(S.UI.pool,'text')['Zauber in HPS vs. HPM farblich unterscheiden'],'localized color preference')
+  ok(visibleText(S.UI.pool,'text')['Zauber in Analysediagrammen farblich unterscheiden'],'localized color preference')
   langButtons['Diagnose kopieren'].scripts.OnClick(); ok(S.UI.copyFrame.title:GetText()=='Charakterdiagnose'); S.UI.copyFrame:Hide()
   langButtons['English'].scripts.OnClick(); ok(S.UI.tabs.Spells.label:GetText()=='Spells')
   S.UI.tab='Settings'; S.UI:Render(true); langButtons=visibleText(S.UI.pool,'button'); langButtons['Automatic'].scripts.OnClick()
@@ -1131,7 +1131,7 @@ ok(S.Fmt(a[7].hpm,2)=='3.19' and S.Fmt(b[7].hpm,2)=='4.78')
 near(a[7].net,370)
 local greater=S.Calculate(spell('greater',4),context)
 ok(S.Fmt(greater.heal,2)=='2495.48' and S.Fmt(greater.hpm,2)=='4.56','Greater Heal unchanged')
-local h,m=S.Leaders(solo,'direct'); ok(h.spell.key=='greater' and h.rank==4,'primary-only HPS leader')
+local h,m=S.Leaders(solo,'standard'); ok(h.spell.key=='greater' and h.rank==4,'primary-only HPS leader')
 for _,f in ipairs({S.Frontier(solo)}) do for _,row in ipairs(f) do ok(not row.holyBinding,'no extra self-heal on single-target frontier') end end
 local function highestFlash(rows,hide)
   local flash=flashRows(S.Filter(rows,{highest=true,hideUnlearned=hide,search='Flash Heal'}))
@@ -1188,7 +1188,7 @@ for _,metric in ipairs({'amount','hps','hpm','total','endurance'}) do
 end
 -- Names, diagnostic exports and rendered UI consistently distinguish the cases.
 local restoreLanguage,restoreContext,restoreDB=S.db.language,S.Context,S.db
-local restoreSearch,restoreTab,restoreFamily,restoreCategory=S.UI.search,S.UI.tab,S.UI.breakFamily,S.UI.category
+local restoreSearch,restoreTab,restoreFamily,restoreCategory=S.UI.search,S.UI.tab,S.UI.breakGroup,S.UI.category
 if not S.UI.frame:IsShown() then S.UI.frame:Show() end
 S.db=S.Copy(S.defaults); context.settings=S.db; S.Context=function() return context end
 S.db.highest=true; S.db.hideUnlearned=true; S.db.spellColors=true; S.db.weightMetric='hpm'
@@ -1225,8 +1225,8 @@ for _,lang in ipairs({'enUS','deDE'}) do
       found=true; dot.scripts.OnClick(dot); ok(S.UI.details.title:GetText()==expectedName..' R7'); S.UI.details:Hide()
     end end
     ok(found and visibleText(S.UI.pool,'text')[expectedName],'scatter plot and legend distinguish scenarios')
-    S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
-    ok(visibleText(S.UI.pool,'button')[baseName],'breakpoint family selection')
+    S.db.graph='breakpoints'; S.UI.breakGroup='fast'; S.UI:Render(true)
+    ok(visibleText(S.UI.pool,'button')[S.L('Fast heals')],'breakpoint group selection')
     local choice=view=='single' and '×1' or '×2'..S.L(' [+self]')
     visibleText(S.UI.pool,'button')[choice].scripts.OnClick()
     local labels=visibleText(S.UI.pool,'text')
@@ -1241,10 +1241,10 @@ for _,lang in ipairs({'enUS','deDE'}) do
     end
   end
 end
-S.db.language='enUS'; context.talents.binding=0; S.db.targetCounts='23456'; S.db.graph='breakpoints'; S.UI.breakFamily='flash'; S.UI:Render(true)
-ok(S.UI.breakFamily=='flash' and S.UI.breakpointCache.family[1].targets==1 and not visibleText(S.UI.pool,'button')['×2 [+self]'],'fall back to primary heal when talent removed')
+S.db.language='enUS'; context.talents.binding=0; S.db.targetCounts='23456'; S.db.graph='breakpoints'; S.UI.breakGroup='fast'; S.UI:Render(true)
+ok(S.UI.breakGroup=='fast' and S.UI.breakpointCache.family[1].targets==1 and not visibleText(S.UI.pool,'button')['×2 [+self]'],'fall back to primary heal when talent removed')
 S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.db.language=restoreLanguage
-S.UI.search,S.UI.tab,S.UI.breakFamily,S.UI.category=restoreSearch,restoreTab,restoreFamily,restoreCategory
+S.UI.search,S.UI.tab,S.UI.breakGroup,S.UI.category=restoreSearch,restoreTab,restoreFamily,restoreCategory
 end)()
 -- Target classification is a recipient-count invariant across all spell ranks,
 -- gear/talent states, and conditional scenarios, including derived calculations.
@@ -1405,10 +1405,10 @@ S.db,S.overrides=savedDB,savedOverrides
 S.Scan()
 -- UI breakpoint selector and target filter use the same modeled row, in
 -- each language, including numeric target count and additional caster.
-local restoreContext,restoreDB,restoreTab,restoreFamily,restoreSearch=S.Context,S.db,S.UI.tab,S.UI.breakFamily,S.UI.search
+local restoreContext,restoreDB,restoreTab,restoreFamily,restoreSearch=S.Context,S.db,S.UI.tab,S.UI.breakGroup,S.UI.search
 if not S.UI.frame:IsShown() then S.UI.frame:Show() end
 S.db=S.Copy(S.defaults); S.db.targetCounts='23456'; S.db.highest=true; S.db.hideUnlearned=true; S.db.graph='breakpoints'
-S.Context=function() return priest end; priest.settings=S.db; S.UI.tab='Analysis'; S.UI.search=''; S.UI.breakFamily='prayer'; S.UI.breakScenario={}
+S.Context=function() return priest end; priest.settings=S.db; S.UI.tab='Analysis'; S.UI.search=''; S.UI.breakGroup='group'; S.UI.breakScenario={}
 for _,lang in ipairs({'enUS','deDE'}) do
   S.db.language=lang; S.db.graph='breakpoints'; S.UI:Render(true)
   local btns=visibleText(S.UI.pool,'button')
@@ -1430,7 +1430,7 @@ for _,lang in ipairs({'enUS','deDE'}) do
   S.UI.details:Hide()
 end
 for _,case in ipairs({{'SHAMAN','chain',3},{'DRUID','wildgrowth',3},{'DRUID','tranq',4}}) do
-  local context=setup(case[1]); S.Context=function() return context end; context.settings=S.db; S.db.language='enUS'; S.db.graph='breakpoints'; S.db.targetCounts='23456'; S.UI.breakFamily=case[2]; S.UI.category=nil; S.UI:Render(true)
+  local context=setup(case[1]); S.Context=function() return context end; context.settings=S.db; S.db.language='enUS'; S.db.graph='breakpoints'; S.db.targetCounts='23456'; S.UI.breakGroup=case[2]=='wildgrowth' and 'hot' or case[2]=='tranq' and 'channel' or case[2]; S.UI.category=nil; S.UI:Render(true)
   local btns=visibleText(S.UI.pool,'button'); ok(btns['×3'],'native multi-target scenario selector')
   btns['×3'].scripts.OnClick(); ok(S.UI.breakpointCache.family[1].targets==3)
   local w=find(S.Rows(context,'multi'),case[2],case[3],3)
@@ -1474,7 +1474,7 @@ for _,lang in ipairs({'enUS','deDE'}) do
   local context=setup('SHAMAN')
   S.db=S.Copy(S.defaults); S.db.language=lang
   S.Context=function() return context end; context.settings=S.db
-  S.UI.tab='Spells'; S.UI.category=nil; S.UI.breakScenario={}; S.UI.breakFamily='chain'
+  S.UI.tab='Spells'; S.UI.category=nil; S.UI.breakScenario={}; S.UI.breakGroup='chain'
   S.UI:Render(true)
   local function click(name)
     local button=visibleText(S.UI.pool,'button')[S.L(name)]
@@ -1515,7 +1515,7 @@ for _,lang in ipairs({'enUS','deDE'}) do
   click('×3'); local cache=S.UI.breakpointCache
   ok(cache.family[1].targets==3 and S.db.targetCounts=='12')
   S.UI:Render(false,true); ok(S.UI.breakpointCache==cache)
-  click('Healing Wave'); ok(S.UI.breakpointCache.family[1].s.key=='hw')
+  click('Standard heals'); ok(S.UI.breakpointCache.family[1].s.key=='hw')
   click('HPS vs HPM'); click('Select all'); ok(S.db.targetCounts=='12345')
   local oldShift=IsShiftKeyDown; IsShiftKeyDown=function() return true end
   click('1'); IsShiftKeyDown=oldShift; ok(S.db.targetCounts=='1')
@@ -1597,7 +1597,7 @@ for _,case in ipairs({{'PRIEST','mending','Bounce','bounce','5'},{'SHAMAN','chai
         ok(texts[S.RowName(bestH)..' R'..bestH.rank..' ×'..bestH.targets])
         ok(texts[S.RowName(bestM)..' R'..bestM.rank..' ×'..bestM.targets])
       else
-        ok(n==0 and texts[S.L('No eligible paid spells in this category. Try another category.')])
+        ok(n==0 and texts[S.L('No eligible paid spells in this group for the selected target counts.')])
       end
       S.UI.Details=previousDetails
     end
@@ -1614,9 +1614,191 @@ for _,case in ipairs({{'PRIEST','mending','Bounce','bounce','5'},{'SHAMAN','chai
     click('1'); verify('2345')
   end
 end
+-- Shared functional grouping: validate independently of the group predicates,
+-- including recipient-specific alternatives and cross-spell HPM transitions.
+;(function()
+  local expected={
+    PRIEST={standard={'lesser','heal','greater'},fast={'flash','binding'},
+      group={'prayer','nova'},hot={'renew'},channel={'penance'},bounce={'mending'},absorb={'shield'}},
+    SHAMAN={standard={'hw'},fast={'lhw'},hot={'riptide'},chain={'chain'},totem={'stream'}},
+    DRUID={standard={'ht'},hot={'rejuv','wildgrowth'},hybrid={'regrowth'},channel={'tranq'}},
+    PALADIN={standard={'hl'},fast={'fol'},instant={'shock'},triggered={'vigil','judgement'}},
+  }
+  local labels={standard='Standard heals',fast='Fast heals',instant='Instant heals',
+    group='Group heals',hot='HoT',hybrid='Hybrid',channel='Channel',
+    bounce='Bounce',chain='Chain',absorb='Absorb',totem='Totems',triggered='Triggered heals'}
+  local function rowLabel(r)
+    return S.RowName(r)..' R'..r.rank..(S.RowVariant(r) and ' ('..S.RowVariant(r)..')' or '')..
+      (r.spell.multi and ' ×'..r.targets or '')
+  end
+  for _,class in ipairs({'PRIEST','SHAMAN','DRUID','PALADIN'}) do
+    local c=setup(class)
+    if class=='PRIEST' then c.setEffects.oracleSelf=.02 end
+    if class=='PALADIN' then c.health=4200; c.relic={judgementHeal=true} end
+    c.settings.conditional=true
+    local assigned={}
+    for group,families in pairs(expected[class]) do
+      for _,family in ipairs(families) do assigned[family]=group end
+    end
+    local all=S.Rows(c,'combined')
+    local byGroup={}
+    for _,sp in ipairs(c.classData.spells) do
+      ok(S.AnalysisGroup(sp)==assigned[sp.key],class..' grouping '..sp.key)
+    end
+    for _,r in ipairs(all) do
+      local group=assigned[r.spell.key]
+      if r.standard then
+        ok(group,class..' eligible row has a group: '..r.id)
+        byGroup[group]=byGroup[group] or {}
+        local key=S.ScenarioKey(r)
+        byGroup[group][key]=byGroup[group][key] or {}
+        byGroup[group][key][r.id]=r
+      end
+      for g in pairs(expected[class]) do
+        ok(S.AnalysisMatch(r,g)==(r.standard and group==g),class..' group eligibility: '..r.id)
+      end
+    end
+    local definitions=S.AnalysisGroups(all)
+    local seen={}
+    for _,g in ipairs(definitions) do
+      ok(not seen[g.key] and byGroup[g.key] and labels[g.key]==g.label,'shared group definition')
+      ok(S.translations.deDE[g.label],'localized grouping label: '..g.label)
+      seen[g.key]=true
+      local scenarios,lookup=S.BreakpointScenarios(all,g.key)
+      local scenarioCount=0
+      for key,rows in pairs(byGroup[g.key]) do
+        scenarioCount=scenarioCount+1
+        ok(lookup[key],'missing breakpoint scenario '..key)
+        local curves,points,limit=S.GroupBreakpoints(c,g.key,400,key,all)
+        ok(limit==400 and #points>0 and points[1].power==0)
+        local found={}
+        for _,v in ipairs(curves) do
+          local original=rows[v.row.id]
+          ok(original and not found[v.row.id],'candidate must preserve exact scenario: '..v.row.id)
+          found[v.row.id]=true
+          ok(v.targets==original.targets and v.s.key==original.spell.key)
+          near(S.RecalculateRow(v.row,c).hpm,original.hpm)
+        end
+        for id in pairs(rows) do ok(found[id],'group curve omitted '..id) end
+        -- At known power values, the most recent transition must identify an
+        -- optimal curve, even if several ranks tie exactly.
+        local cx=S.Copy(c)
+        local j=1
+        for power=0,400,100 do
+          cx.power=power
+          while points[j+1] and points[j+1].power<=power do j=j+1 end
+          local best=0
+          for _,r in pairs(rows) do best=math.max(best,S.RecalculateRow(r,cx).hpm) end
+          ok(rows[points[j].row.id],'transition from a different group or scenario')
+          near(S.RecalculateRow(points[j].row,cx).hpm,best,'group envelope '..class..':'..g.key)
+        end
+      end
+      ok(#scenarios==scenarioCount,'exact scenario set')
+      local none,transitions=S.GroupBreakpoints(c,g.key,400,'invalid',all)
+      ok(#none==0 and #transitions==0,'no fallback to an unrelated scenario')
+    end
+    for g in pairs(byGroup) do ok(seen[g],'every eligible group advertised') end
+    local none=S.GroupBreakpoints(c,nil,400,'1',all)
+    ok(#none==0,'no All breakpoint group')
+    -- Identical group buttons in both charts (except All), independent of
+    -- target count, and translated in both client languages.
+    for _,lang in ipairs({'enUS','deDE'}) do
+      S.db=S.Copy(S.defaults); S.db.language=lang; S.db.targetCounts='123456'; S.db.spellColors=true
+      c.settings=S.db; S.Context=function() return c end
+      S.UI.tab='Analysis'; S.UI.category=nil; S.UI.breakGroup='standard'; S.UI.breakScenario={}
+      S.UI.chartViews={}; S.db.graph='frontier'; S.UI:Render(true)
+      local function click(name)
+        local b=visibleText(S.UI.pool,'button')[S.L(name)]
+        ok(b,'missing shared group button: '..name); b.scripts.OnClick()
+      end
+      local function buttonsMatch(allButton)
+        local buttons=visibleText(S.UI.pool,'button')
+        ok((buttons[S.L('All')]~=nil)==allButton,'All limited to scatter chart')
+        ok(not buttons[S.L('Direct')] and not buttons[S.L('Multi')],'old overlapping filters removed')
+        for key,name in pairs(labels) do
+          ok((buttons[S.L(name)]~=nil)==(seen[key]==true),'group button visibility: '..class..' '..name)
+        end
+        for _,spell in ipairs(c.classData.spells) do
+          ok(not buttons[S.DisplaySpellName(spell.id,spell.name)],'no individual spell selector')
+        end
+      end
+      buttonsMatch(true)
+      -- Check scatter group membership for each class, including HoTs,
+      -- hybrids, chain spells and normally separate support heals.
+      for _,g in ipairs(definitions) do
+        click(g.label)
+        local byLabel={}
+        for _,scenario in pairs(byGroup[g.key]) do for _,r in pairs(scenario) do
+          byLabel[rowLabel(r)]=r
+        end end
+        for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
+          ok(byLabel[dot.hoverText],'wrong spell in shared scatter group: '..tostring(dot.hoverText))
+          byLabel[dot.hoverText]=nil
+        end end
+        ok(next(byLabel)==nil,'scatter group is incomplete: '..g.key)
+      end
+      click('Efficiency breakpoints'); buttonsMatch(false)
+      S.db.targetCounts='2'
+      for _,g in ipairs(definitions) do
+        click(g.label)
+        local cache=S.UI.breakpointCache
+        local family=cache.family
+        ok(#family>0 and S.db.targetCounts=='2','breakpoint ignores common target count')
+        local reference=byGroup[g.key][S.ScenarioKey(family[1].row)]
+        local matched={}
+        local different=false
+        local byLabel={}
+        for _,v in ipairs(family) do
+          ok(reference[v.row.id] and not matched[v.row.id],'correct grouped UI candidates')
+          matched[v.row.id]=true
+          local r=S.RecalculateRow(v.row,c)
+          byLabel[rowLabel(r)..' HPM '..S.DisplayFmt(r.hpm,3)]=r
+          different=different or v.s.key~=family[1].s.key
+        end
+        for id in pairs(reference) do ok(matched[id],'UI missing rank in group') end
+        local texts=visibleText(S.UI.pool,'text')
+        ok(texts[S.L('Highest HPM in this group')] and texts[S.L('Optimal spell and rank transitions')])
+        local opened
+        S.UI.Details=function(_,r) opened=r end
+        for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
+          local r=byLabel[dot.hoverText]
+          ok(r,'correct breakpoint point label')
+          if different then for i=1,4 do near(dot.tex.color[i],S.UI:SpellColor(class,r.spell)[i],'group curve color') end end
+          dot.scripts.OnMouseDown(dot,'LeftButton'); dot.scripts.OnClick(dot,'LeftButton')
+          ok(opened and opened.id==r.id,'breakpoint point opens exact rank and scenario')
+          byLabel[dot.hoverText]=nil
+        end end
+        ok(next(byLabel)==nil,'all rank curves have clickable points')
+        S.UI.Details=previousDetails
+      end
+    end
+  end
+  -- A real cross-spell downranking transition, not just ranks of one spell.
+  local c=setup('PRIEST')
+  c.talents={improved=3,fury=5}; c.manaProc=0
+  for id in pairs(c.known) do c.known[id]=id==6064 or id==25314 end
+  local all=S.Rows(c,'combined')
+  local groups=S.AnalysisGroups(all)
+  ok(#groups==1 and groups[1].key=='standard','unlearned groups hidden')
+  local f,b=S.GroupBreakpoints(c,'standard',5000,'1:base',all)
+  ok(#f==2 and #b==2,'cross-spell HPM transitions')
+  ok(b[1].spell.key=='greater' and b[1].spell.rank==5)
+  ok(b[2].spell.key=='heal' and b[2].spell.rank==4)
+  near(b[2].power,(f[1].a-f[2].a)/(f[2].b-f[1].b),'analytic cross-spell intersection')
+  S.db=S.Copy(S.defaults); S.db.graph='breakpoints'; S.db.targetCounts='5'
+  S.Context=function() return c end; c.settings=S.db; S.UI.breakGroup='fast'; S.UI.breakScenario={}; S.UI.chartViews={}
+  S.UI:Render(true)
+  ok(S.UI.breakGroup=='standard','unavailable group selection falls back')
+  ok(not visibleText(S.UI.pool,'button')[S.L('Fast heals')])
+  ok(#S.UI.breakpointCache.breaks==2,'transition shown in actual chart')
+  local text=visibleText(S.UI.pool,'text')
+  local crossing=S.UI.breakpointCache.breaks[2]
+  ok(text[S.T('%s healing power -> %s rank %d',S.L('At ~')..S.DisplayFmt(crossing.power,1),
+    S.RowName(crossing.row),crossing.spell.rank)],'cross-spell transition label')
+end)()
 S.UI.category,S.UI.chartViews,S.UI.Details=previousCategory,previousViews,previousDetails
 IsShiftKeyDown=previousShift
-S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.UI.tab=restoreTab; S.UI.breakFamily=restoreFamily; S.UI.search=restoreSearch
+S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.UI.tab=restoreTab; S.UI.breakGroup=restoreFamily; S.UI.search=restoreSearch
 end)()
 do
   local db,overrides,old= S.db,S.overrides,SaritusHealCraftDB

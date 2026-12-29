@@ -1,13 +1,59 @@
 local _, S=...
--- A spell's healing mechanism can coexist with its recipient classification.
--- Keep x1 Chain Heal in Direct and multi-recipient Mending in Multi, but
--- include all their scenarios in the corresponding mechanism categories.
--- Use one eligibility predicate for points, frontiers and performance leaders.
-function S.AnalysisMatch(row,category)
+-- Functional groups are deliberately independent of target count, rank,
+-- talents, items, cast-time modifiers and the row's delivery classification.
+-- Both analysis charts use these same class-specific spell assignments.
+local groups={
+  {'standard','Standard heals'}, {'fast','Fast heals'}, {'instant','Instant heals'},
+  {'group','Group heals'}, {'hot','HoT'}, {'hybrid','Hybrid'}, {'channel','Channel'},
+  {'bounce','Bounce'}, {'chain','Chain'}, {'absorb','Absorb'}, {'totem','Totems'},
+  {'triggered','Triggered heals'},
+}
+local assignments={
+  PRIEST={lesser='standard',heal='standard',greater='standard',flash='fast',binding='fast',
+    prayer='group',nova='group',renew='hot',penance='channel',mending='bounce',shield='absorb'},
+  SHAMAN={hw='standard',lhw='fast',riptide='hot',chain='chain',stream='totem'},
+  DRUID={ht='standard',rejuv='hot',wildgrowth='hot',regrowth='hybrid',tranq='channel'},
+  PALADIN={hl='standard',fol='fast',shock='instant',vigil='triggered',judgement='triggered'},
+}
+function S.AnalysisGroup(spell)
+  -- Priest spell records predate the class field used by the other classes.
+  return spell and (assignments[spell.class or 'PRIEST'] or {})[spell.key]
+end
+function S.AnalysisMatch(row,group)
   if not row.standard then return false end
-  if not category then return not row.separate end
-  if row.category==category then return true end
-  return (category=='bounce' or category=='chain') and row.spell and row.spell.kind==category
+  -- Preserve the ordinary All/table ranking: long-duration totems and
+  -- Tranquility have their own analysis groups rather than competing here.
+  if not group then return not row.separate end
+  return S.AnalysisGroup(row.spell)==group
+end
+function S.AnalysisGroups(rows)
+  local seen,result={},{}
+  for _,row in ipairs(rows) do
+    local key=S.AnalysisGroup(row.spell)
+    if row.standard and key then seen[key]=true end
+  end
+  for _,def in ipairs(groups) do
+    if seen[def[1]] then result[#result+1]={key=def[1],label=def[2]} end
+  end
+  return result
+end
+-- Different target scenarios with the same recipient count are not
+-- interchangeable (for example 3 native recipients vs 2 + Oracle self heal).
+function S.BreakpointScenarios(rows,group)
+  local list,byKey={},{}
+  for _,row in ipairs(rows) do if S.AnalysisMatch(row,group) then
+    local key=S.ScenarioKey(row)
+    if not byKey[key] then
+      local scenario={key=key,targets=row.targets,selfMode=row.targetScenario and row.targetScenario.selfMode}
+      byKey[key]=scenario; list[#list+1]=scenario
+    end
+  end end
+  local order={base=1,extra=2,included=3}
+  table.sort(list,function(a,b)
+    if a.targets~=b.targets then return a.targets<b.targets end
+    return (order[a.selfMode] or 1)<(order[b.selfMode] or 1)
+  end)
+  return list,byKey
 end
 function S.Frontier(rows,category)
   local f={}; local dom={}
@@ -61,40 +107,71 @@ function S.Leaders(rows,category)
   end end end
   return h,p,bal and bal.row
 end
-function S.Breakpoints(c,key,limit,targets)
-  targets=targets or 1
-  local rows={}; limit=limit or math.max(2000,c.power*2)
-
-  local c0=S.Copy(c); c0.power=0
-  local c1=S.Copy(c0); c1.power=1
-  for _,s in ipairs(c.classData.spells) do if s.key==key then
-    local a,b=S.Calculate(s,c0,targets,false),S.Calculate(s,c1,targets,false)
-    local requested=type(targets)=='table' and targets.baseTargets+(targets.selfMode=='extra' and 1 or 0) or targets
-    if a.targets==requested and (type(targets)~='table' or a.targetScenario.selfMode==targets.selfMode) and a.standard and a.hpm and b.hpm then rows[#rows+1]={s=s,a=a.hpm,b=b.hpm-a.hpm,targets=a.targets,holyBinding=a.holyBinding,row=a} end
-  end end
-  -- Piecewise effects (Aegis cap) can break linearity; use numerical sweep + bisection on actual engine.
+-- Evaluate curves using their original row, not a representative spell's
+-- inferred recipient scenario. This preserves talent and set-effect details.
+local function sweepBreakpoints(c,candidates,limit)
+  limit=limit or math.max(2000,c.power*2)
+  local rows={}
   local cx=S.Copy(c)
+  for _,candidate in ipairs(candidates) do
+    cx.power=0; local a=S.RecalculateRow(candidate,cx)
+    cx.power=1; local b=S.RecalculateRow(candidate,cx)
+    if a.standard and a.hpm and b.hpm then
+      rows[#rows+1]={s=a.spell,a=a.hpm,b=b.hpm-a.hpm,targets=a.targets,holyBinding=a.holyBinding,row=a}
+    end
+  end
+  -- Piecewise effects (Aegis cap) can break linearity; use numerical sweep
+  -- + bisection on the real calculations, now across all spells in the group.
   local function best(hp)
     cx.power=hp; local winner,score
-    for _,v in ipairs(rows) do local r=S.RecalculateRow(v.row,cx); if r.hpm and (not score or r.hpm>score) then winner,score=v.s,r.hpm end end
+    for _,v in ipairs(rows) do
+      local r=S.RecalculateRow(v.row,cx)
+      if r.hpm and (not score or r.hpm>score) then winner,score=v,r.hpm end
+    end
     return winner,score
   end
-  local points={}; local prev=best(0); if not prev then return rows,points,limit end
-  points[1]={power=0,spell=prev}
+  local points={}; local prev=best(0)
+  if not prev then return rows,points,limit end
+  points[1]={power=0,spell=prev.s,row=prev.row}
   local step=math.max(1,limit/400)
-  local x=step
-  while x<=limit+1e-6 do
+  local x=math.min(step,limit)
+  while x>0 do
     local winner=best(x)
-    if winner and winner.id~=prev.id then
-      local lo,hi=x-step,x
-      for i=1,22 do local mid=(lo+hi)/2; if best(mid).id==prev.id then lo=mid else hi=mid end end
-      points[#points+1]={power=hi,spell=winner}; prev=winner
+    if winner and winner~=prev then
+      local lo,hi=math.max(0,x-step),x
+      for i=1,22 do local mid=(lo+hi)/2; if best(mid)==prev then lo=mid else hi=mid end end
+      points[#points+1]={power=hi,spell=winner.s,row=winner.row}; prev=winner
     end
-    x=x+step
+    if x>=limit then break end
+    x=math.min(limit,x+step)
   end
   return rows,points,limit
 end
-
+-- Single-spell curve helper retained for focused calculations.
+function S.Breakpoints(c,key,limit,targets)
+  targets=targets or 1
+  local candidates={}
+  local requested=type(targets)=='table' and targets.baseTargets+(targets.selfMode=='extra' and 1 or 0) or targets
+  for _,s in ipairs(c.classData.spells) do if s.key==key then
+    local r=S.Calculate(s,c,targets,false)
+    if r.targets==requested and (type(targets)~='table' or r.targetScenario.selfMode==targets.selfMode) and r.standard then
+      candidates[#candidates+1]=r
+    end
+  end end
+  return sweepBreakpoints(c,candidates,limit)
+end
+function S.GroupBreakpoints(c,group,limit,scenarioKey,rows)
+  local candidates={}
+  -- No All group here: only compare real alternatives with this scenario.
+  if group and scenarioKey then
+    for _,r in ipairs(rows or S.Rows(c,'combined')) do
+      if S.AnalysisMatch(r,group) and S.ScenarioKey(r)==scenarioKey then
+        candidates[#candidates+1]=r
+      end
+    end
+  end
+  return sweepBreakpoints(c,candidates,limit)
+end
 
 -- Chart viewports are normalized to the full data domain. Zoom and pan never
 -- alter the data, eligibility, rank comparisons or performance statistics.

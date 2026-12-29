@@ -1523,6 +1523,99 @@ for _,lang in ipairs({'enUS','deDE'}) do
     ok(dot.tex:IsShown() and (not dot.strips or not dot.strips[1]:IsShown()),'pooled square restored')
   end end
 end
+-- The Bounce/Chain mechanism filters intersect the shared target counts,
+-- including single, mixed, and multi-only selections. The engine summaries
+-- and points must agree even when the recipient classification is different.
+local previousCategory,previousViews,previousDetails=S.UI.category,S.UI.chartViews,S.UI.Details
+local previousShift=IsShiftKeyDown
+for _,case in ipairs({{'PRIEST','mending','Bounce','bounce','5'},{'SHAMAN','chain','Chain','chain','3'}}) do
+  local context=setup(case[1]); local family=case[2]; local category=case[4]
+  local all=S.Rows(context,'combined')
+  local function expected(counts)
+    local selected,byID={},{}
+    local bestH,bestM
+    for _,r in ipairs(all) do
+      if r.standard and counts:find(tostring(r.targets),1,true) then
+        selected[#selected+1]=r
+        if r.spell.key==family then
+          byID[r.id]=r
+          if not bestH or r.hps>bestH.hps then bestH=r end
+          if not bestM or r.hpm>bestM.hpm then bestM=r end
+        end
+      end
+    end
+    return selected,byID,bestH,bestM
+  end
+  -- Check every nonempty subset of supported counts (including counts with
+  -- no Chain Heal row). Independent reference uses the family key, not the
+  -- category predicate under test.
+  for mask=1,31 do
+    local counts=''
+    for i=1,5 do if math.floor(mask/2^(i-1))%2==1 then counts=counts..i end end
+    local selected,byID,bestH,bestM=expected(counts)
+    local frontier,dom=S.Frontier(selected,category)
+    local h,m,b=S.Leaders(selected,category)
+    ok(h==bestH and m==bestM,'category leaders for '..family..' x'..counts)
+    ok((b==nil)==(h==nil),'balanced eligibility')
+    if b then ok(byID[b.id]) end
+    local n=0
+    for id,row in pairs(byID) do
+      n=n+1; ok(S.AnalysisMatch(row,category),'mechanism category lost '..id)
+      ok(dom[id]~=nil,'missing dominance result '..id)
+    end
+    for id in pairs(dom) do ok(byID[id],'unrelated row in category frontier') end
+    ok((#frontier==0)==(n==0),'empty frontier')
+    for _,r in ipairs(frontier) do ok(byID[r.id] and not dom[r.id]) end
+  end
+  for _,lang in ipairs({'enUS','deDE'}) do
+    S.db=S.Copy(S.defaults); S.db.language=lang; S.db.graph='frontier'; S.db.targetCounts='12345'
+    S.Context=function() return context end; context.settings=S.db
+    S.UI.tab='Analysis'; S.UI.category=nil; S.UI.chartViews={}; S.UI:Render(true)
+    local function click(name)
+      local button=visibleText(S.UI.pool,'button')[S.L(name)]
+      ok(button,'missing category or target button '..name); button.scripts.OnClick()
+    end
+    local function verify(counts)
+      ok(S.UI.category==category,'category retained when targets changed')
+      local _,byID,bestH,bestM=expected(counts)
+      local byLabel={}
+      for _,r in pairs(byID) do byLabel[S.RowName(r)..' R'..r.rank..' ×'..r.targets]=r end
+      local clicked
+      S.UI.Details=function(_,r) clicked=r end
+      local n=0
+      for _,dot in ipairs(S.UI.pool.items.dot or {}) do if dot:IsShown() then
+        n=n+1; local row=byLabel[dot.hoverText]
+        ok(row,'unexpected chart point '..tostring(dot.hoverText))
+        dot.scripts.OnMouseDown(dot,'LeftButton')
+        dot.scripts.OnClick(dot,'LeftButton')
+        ok(clicked and clicked.id==row.id,'chart point opens matching target details')
+        byLabel[dot.hoverText]=nil
+      end end
+      ok(next(byLabel)==nil,'a selected category point was omitted')
+      local texts=visibleText(S.UI.pool,'text')
+      if bestH then
+        ok(texts[S.RowName(bestH)..' R'..bestH.rank..' ×'..bestH.targets])
+        ok(texts[S.RowName(bestM)..' R'..bestM.rank..' ×'..bestM.targets])
+      else
+        ok(n==0 and texts[S.L('No eligible paid spells in this category. Try another category.')])
+      end
+      S.UI.Details=previousDetails
+    end
+    click(case[3]); verify('12345')
+    -- Shift-click selects a single count. Ordinary clicks can combine counts.
+    for i=1,5 do
+      IsShiftKeyDown=function() return true end; click(tostring(i)); IsShiftKeyDown=previousShift
+      verify(tostring(i))
+    end
+    IsShiftKeyDown=function() return true end; click('2'); IsShiftKeyDown=previousShift
+    click('3'); verify('23')
+    click('1'); verify('123')
+    click('Select all'); verify('12345')
+    click('1'); verify('2345')
+  end
+end
+S.UI.category,S.UI.chartViews,S.UI.Details=previousCategory,previousViews,previousDetails
+IsShiftKeyDown=previousShift
 S.UI.frame:Hide(); S.Context=restoreContext; S.db=restoreDB; S.UI.tab=restoreTab; S.UI.breakFamily=restoreFamily; S.UI.search=restoreSearch
 end)()
 do

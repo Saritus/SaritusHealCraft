@@ -299,8 +299,8 @@ function U:Analysis(c,w)
   if S.db.graph=='frontier' then
     rows=matchingRows(rows,counts)
     local view=counts=='1' and 'single' or counts:find('1',1,true) and 'combined' or 'multi'
-    local cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'},{'Bounce','bounce'}} or {{'All',nil},{'Multi','multi'},{'HoT','hot'},{'Channel','channel'}}
-    if c.class=='SHAMAN' then cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Totem','totem'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
+    local cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Channel','channel'},{'Absorb','absorb'},{'Bounce','bounce'}} or {{'All',nil},{'Multi','multi'},{'HoT','hot'},{'Channel','channel'},{'Bounce','bounce'}}
+    if c.class=='SHAMAN' then cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Chain','chain'},{'Totem','totem'}} or {{'All',nil},{'Chain','chain'},{'Totem','totem'}} end
     if c.class=='DRUID' then cats=view=='single' and {{'All',nil},{'Direct','direct'},{'HoT','hot'},{'Hybrid','hybrid'},{'Channel','channel'}} or {{'All',nil},{'HoT','hot'},{'Channel','channel'}} end
     if view=='combined' then
       cats={{'All',nil},{'Direct','direct'},{'HoT','hot'}}
@@ -315,7 +315,7 @@ function U:Analysis(c,w)
     end
     if c.class=='PALADIN' then cats={{'All',nil},{'Direct','direct'},{'Multi','multi'}} end
     local valid=false; for _,a in ipairs(cats) do if a[2]==self.category then valid=true end end; if not valid then self.category=nil end
-    local good={}; for _,r in ipairs(rows) do if r.standard and (self.category and r.category==self.category or not self.category and not r.separate) then good[#good+1]=r end end
+    local good={}; for _,r in ipairs(rows) do if S.AnalysisMatch(r,self.category) then good[#good+1]=r end end
     local x=0; for _,a in ipairs(cats) do local cat=a[2]; if x+95>w then x=0; y=y+30 end; W.Button(p,x,y,95,24,a[1],function() U.category=cat; refresh() end,self.category==cat); x=x+101 end; y=y+32
     local f,dom=S.Frontier(good,self.category); local h,m,b=S.Leaders(good,self.category)
     if not h then return note(p,y,w,'No eligible paid spells in this category. Try another category.',C.warn) end

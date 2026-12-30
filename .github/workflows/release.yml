@@ -76,7 +76,9 @@ jobs:
       - name: Validate Lua and run regression tests
         run: |
           find Core Classes Engine UI Tests -name '*.lua' -print0 | xargs -0 -r -n1 luac5.3 -p
+          python3 Tests/check_source.py
           lua5.3 Tests/run.lua
+          lua5.3 Tests/behavior.lua
 
       # Manual runs never publish and require no CurseForge token.
       - name: Package without publishing
@@ -98,6 +100,9 @@ jobs:
           for path in archives:
               with ZipFile(path) as archive:
                   assert archive.testzip() is None, f'Invalid ZIP: {path}'
+                  forbidden = {'Tests', '.github', '.git', '.gitignore', '.pkgmeta', '.release', '.env'}
+                  for name in archive.namelist():
+                      assert not forbidden.intersection(name.split('/')[1:]), f'Development-only file in release: {name}'
                   toc = archive.read('SaritusHealCraft/SaritusHealCraft.toc').decode('utf-8-sig')
                   version = re.search(r'^## Version: *([^\r\n]+)', toc, re.M)
                   assert version and '@project-version@' not in version.group(1), 'Unresolved version placeholder'

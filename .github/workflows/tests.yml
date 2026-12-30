@@ -42,3 +42,6 @@ jobs:
 
       - name: Run complete regression suite
         run: lua${{ matrix.lua }} Tests/run.lua
+
+      - name: Verify frozen user-facing behavior
+        run: lua${{ matrix.lua }} Tests/behavior.lua

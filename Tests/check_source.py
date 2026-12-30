@@ -201,5 +201,21 @@ def check_localization(files):
           f"{len(checked)} literal references and {len(formatted)} format strings checked")
 
 
+def check_test_isolation():
+    # Keep the large frozen regression fixtures out of the installed addon.
+    pkgmeta = read(ROOT / ".pkgmeta")
+    ignore = re.search(r"^ignore:\s*\n((?:[ \t]+- [^\n]+\n?)+)", pkgmeta, re.M)
+    require(ignore, "Missing .pkgmeta ignore list")
+    excluded = set(re.findall(r"^\s*- (.+)$", ignore[1], re.M))
+    for name in ("Tests", ".github", ".gitignore", ".pkgmeta", ".release", ".env"):
+        require(name in excluded, f"Development-only path must be ignored: {name}")
+    for name in ("PRIEST", "SHAMAN", "DRUID", "PALADIN", "common"):
+        fixture = ROOT / "Tests" / "Fixtures" / f"{name}.tsv"
+        require(fixture.is_file() and fixture.stat().st_size > 0,
+                f"Missing or empty behavior baseline: {fixture}")
+    print("PASS: regression fixtures are present and excluded from release packaging")
+
+
 if __name__ == "__main__":
     check_localization(check_manifest())
+    check_test_isolation()
